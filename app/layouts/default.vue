@@ -1,5 +1,6 @@
 <template>
   <div class="site-layout">
+    <SiteAtmosphere />
     <SiteTopBar />
     <slot />
   </div>
@@ -7,8 +8,9 @@
 
 <style scoped>
 .site-layout {
+  position: relative;
   min-height: 100vh;
-  background: var(--color-page-background, linear-gradient(165deg, #2e9974 0%, #111417 50%, #060809 100%));
+  background: transparent;
   color: #fff;
 }
 </style>

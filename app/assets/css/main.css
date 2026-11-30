@@ -18,8 +18,19 @@ body,
   margin: 0;
 }
 
+html {
+  scroll-behavior: smooth;
+  background-color: var(--color-page-fog);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
 body {
-  background: var(--color-page-background);
+  background: transparent;
   color: #fff;
   font-family: Arial, sans-serif;
 }

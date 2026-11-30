@@ -210,7 +210,7 @@ describe('edição e exclusão de post: administrador', () => {
     expect((await api(`/api/posts/${slug}`, { method: 'DELETE', cookie: adminCookie })).status).toBe(200)
   })
 
-  it('responde 400 quando título, descrição ou conteúdo faltam', async () => {
+  it('responde 400 quando título ou conteúdo faltam', async () => {
     const created = await api<{ slug: string }>('/api/posts', {
       method: 'POST',
       body: VALID_POST,
@@ -230,6 +230,22 @@ describe('edição e exclusão de post: administrador', () => {
     expect((await api(`/api/posts/${slug}`)).data.description).toBe('Descrição original')
 
     expect((await api(`/api/posts/${slug}`, { method: 'DELETE', cookie: adminCookie })).status).toBe(200)
+  })
+
+  it('aceita post sem descrição', async () => {
+    const created = await api<{ slug: string, description: string }>('/api/posts', {
+      method: 'POST',
+      body: { title: 'Post sem descrição', content: '# Só conteúdo', badge: '', image: null },
+      cookie: adminCookie,
+    })
+    expect(created.status).toBe(201)
+    expect(created.data.description).toBe('')
+
+    const fetched = await api<{ description: string }>(`/api/posts/${created.data.slug}`)
+    expect(fetched.status).toBe(200)
+    expect(fetched.data.description).toBe('')
+
+    expect((await api(`/api/posts/${created.data.slug}`, { method: 'DELETE', cookie: adminCookie })).status).toBe(200)
   })
 
   it('responde 404 para slug inexistente', async () => {

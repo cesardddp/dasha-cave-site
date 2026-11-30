@@ -43,7 +43,7 @@ async function submit() {
 
 <template>
   <main class="auth-page">
-    <NuxtLink class="auth-page__back" to="/">
+    <NuxtLink class="auth-page__back" to="/livros">
       ← Voltar
     </NuxtLink>
 

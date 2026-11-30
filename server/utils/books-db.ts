@@ -177,3 +177,32 @@ export function updateBook(originalSlug: string, book: Book) {
 export function removeBook(slug: string) {
   return Number(database().prepare('delete from books where slug = ?').run(slug).changes) > 0
 }
+
+export function moveBook(slug: string, direction: 'up' | 'down') {
+  const sqlite = database()
+  const slugs = (sqlite
+    .prepare('select slug from books order by sort_order, title collate nocase')
+    .all() as unknown as { slug: string }[]).map(row => row.slug)
+
+  const index = slugs.indexOf(slug)
+  if (index === -1) return null
+
+  const target = direction === 'up' ? index - 1 : index + 1
+  if (target >= 0 && target < slugs.length) {
+    ;[slugs[index], slugs[target]] = [slugs[target]!, slugs[index]!]
+
+    // Reescreve a ordem inteira para normalizar empates em `sort_order`.
+    const update = sqlite.prepare('update books set sort_order = ? where slug = ?')
+    sqlite.exec('begin')
+    try {
+      slugs.forEach((value, position) => update.run(position, value))
+      sqlite.exec('commit')
+    }
+    catch (cause) {
+      sqlite.exec('rollback')
+      throw cause
+    }
+  }
+
+  return listBooks()
+}

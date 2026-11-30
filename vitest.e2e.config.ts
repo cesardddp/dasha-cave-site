@@ -17,5 +17,13 @@ export default defineConfig({
     globals: true,
     environment: 'node',
     include: ['test/**/*.http.test.ts'],
+    // Cada arquivo .http.test.ts faz um build do Nuxt e sobe um servidor Nitro
+    // em subprocesso. Em paralelo, vários builds + servidores ficam vivos ao
+    // mesmo tempo e estouram a RAM da máquina; serializar deixa o pico em
+    // ~1 servidor por vez.
+    fileParallelism: false,
+    // Teto de heap para os processos de teste (forks do Vitest), limitando
+    // quanto cada um pode reter em memória.
+    execArgv: ['--max-old-space-size=2048'],
   },
 })

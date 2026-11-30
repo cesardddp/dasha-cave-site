@@ -3,7 +3,10 @@
 
 :root {
   --font-display: "UnifrakturMaguntia", "Times New Roman", serif;
-  --color-page-background: linear-gradient(165deg, #2e9974 0%, #111417 50%, #060809 100%);
+  /* Verde que aparece no alto, antes da neblina preta começar. */
+  --color-page-green: #0f9959;
+  --color-page-fog: #05080a;
+  --color-page-background: linear-gradient(180deg, #0f9959 0%, #2b8a5d 32%, #1c4f35 55%, #0b1416 78%, #05080a 100%);
   --ui-primary: #00ffaa;
 }
 
@@ -15,8 +18,19 @@ body,
   margin: 0;
 }
 
+html {
+  scroll-behavior: smooth;
+  background-color: var(--color-page-fog);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
 body {
-  background: var(--color-page-background);
+  background: transparent;
   color: #fff;
   font-family: Arial, sans-serif;
 }

@@ -3,8 +3,9 @@ import { marked } from 'marked'
 import { parseBadges } from '~~/shared/utils/badges'
 
 // Consome via GraphQL (useBlogPosts → /api/graphql). A listagem é um feed
-// estilo rede social: cada post é um bloco vertical com avatar, autor,
-// data e conteúdo completo em Markdown — sem truncamento.
+// estilo rede social: cada post é um bloco vertical com data e título no topo,
+// conteúdo completo em Markdown, assinatura do autor ao fim do corpo e badges
+// no rodapé — sem truncamento e sem rota dedicada.
 const { data: posts, status, error: postsError, refresh: refreshPosts } = await useBlogPosts()
 
 // Compositor inline: só admin cria posts. O endpoint já rejeita não-admin
@@ -83,7 +84,6 @@ function selectPostImage(image: PostImageAsset) {
 const canSubmit = computed(() =>
   !submitting.value
   && draft.title.trim().length > 0
-  && draft.description.trim().length > 0
   && draft.content.trim().length > 0,
 )
 
@@ -116,7 +116,6 @@ async function submitPost() {
     }
     resetDraft()
     await refreshNuxtData('blog-posts')
-    if (editing) await refreshNuxtData(`blog-post-${editing}`)
   }
   catch (error) {
     composerError.value = getErrorMessage(error, editing
@@ -152,15 +151,14 @@ async function deletePost(slug: string) {
     await $fetch(`/api/posts/${slug}`, { method: 'DELETE' })
     if (editingSlug.value === slug) resetDraft()
     await refreshNuxtData('blog-posts')
-    await refreshNuxtData(`blog-post-${slug}`)
   }
   catch (error) {
     composerError.value = getErrorMessage(error, 'Não foi possível apagar o post.')
   }
 }
 
-// Permite abrir a página do post e clicar em "Editar": volta para /blog?editar=slug
-// e o compositor já abre preenchido com o post.
+// Permite editar a partir de /blog?editar=slug: o compositor abre preenchido
+// com o post e o parâmetro é limpo da URL.
 const route = useRoute()
 const router = useRouter()
 
@@ -177,179 +175,166 @@ watch(() => route.query.editar, consumeEditQuery)
 
 const formatDate = (value: string) =>
   new Date(value).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' })
-const render = (content: string | null, fallback: string) =>
-  marked.parse(content || fallback, { async: false })
+const render = (content: string | null, fallback?: string) =>
+  marked.parse(content || fallback || '', { async: false })
 
 useSeoMeta({
-  title: 'Blog — Dasha Cave',
-  description: 'Reflexões taciturnas e zéfiros soprados pelo pélago.',
+  title: 'Dasha Cave | Escritore de mundos sombrios e romances.🗝️',
+  description: 'Escritora de ficção sombria e romance, com foco em narrativas que transitam entre o horror e o belo 🏳️‍⚧️🏳️‍🌈',
+  ogTitle: 'Dasha Cave',
+  ogDescription: 'Ficção sombria e romances queer entre o horror e o belo.',
+  ogImage: 'https://dashacave.com.br/imagens/dasha_icon.webp',
+  ogImageAlt: 'Avatar ilustrado de Dasha Cave',
+  ogType: 'website',
+  twitterCard: 'summary_large_image',
+  twitterImage: 'https://dashacave.com.br/imagens/dasha_icon.webp',
+  twitterImageAlt: 'Avatar ilustrado de Dasha Cave',
 })
 </script>
 
 <template>
   <main class="blog-page">
-    <header class="blog-page__header">
-      <NuxtLink class="blog-page__back" to="/">
-        ← Voltar
-      </NuxtLink>
-      <h1 class="blog-page__title">Blog</h1>
-      <p class="blog-page__subtitle">
-        Reflexões taciturnas e zéfiros soprados pelo pélago.
-      </p>
-    </header>
+    <SiteIdentityHeader blog-to="#postagens" />
 
-    <section v-if="isAdmin" ref="composerRef" class="composer" aria-label="Novo post">
-      <h2 class="composer__title">
-        {{ editingSlug ? 'Editar post' : 'Novo post' }}
-      </h2>
+    <BlogBookCarousel />
 
-      <UInput v-model="draft.title" placeholder="Título" class="composer__field" />
-      <UInput v-model="draft.description" placeholder="Descrição curta" class="composer__field" />
-      <UTextarea v-model="draft.content" :rows="6" placeholder="Conteúdo em Markdown…" class="composer__field" />
-      <UInput
-        v-model="draft.badge"
-        placeholder="Badges separados por espaço (opcional)"
-        class="composer__field"
-      />
-      <p v-if="draftBadges.length" class="composer__badges">
-        <span v-for="badge in draftBadges" :key="badge" class="feed__badge">{{ badge }}</span>
-      </p>
+    <div id="postagens" class="blog-posts">
+      <section v-if="isAdmin" ref="composerRef" class="composer" aria-label="Novo post">
+        <h2 class="composer__title">
+          {{ editingSlug ? 'Editar post' : 'Novo post' }}
+        </h2>
 
-      <div class="composer__image">
+        <UInput v-model="draft.title" placeholder="Título" class="composer__field" />
+        <UInput v-model="draft.description" placeholder="Descrição curta (opcional)" class="composer__field" />
+        <UTextarea v-model="draft.content" :rows="6" placeholder="Conteúdo em Markdown…" class="composer__field" />
         <UInput
-          v-model="draft.image"
-          placeholder="URL da imagem (opcional)"
+          v-model="draft.badge"
+          placeholder="Badges separados por espaço (opcional)"
           class="composer__field"
         />
-
-        <label class="composer__image-upload">
-          <span>Imagem do post (JPEG, PNG ou WebP, até 5 MB)</span>
-          <input
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            :disabled="uploadingImage"
-            @change="uploadImage"
-          >
-        </label>
-
-        <UButton
-          color="neutral"
-          variant="outline"
-          size="sm"
-          :aria-expanded="imageBucketOpen"
-          aria-controls="post-image-bucket"
-          :disabled="bucketLoading"
-          @click="toggleImageBucket"
-        >
-          {{ imageBucketOpen ? 'Fechar bucket de imagens' : 'Escolher imagem do bucket' }}
-        </UButton>
-
-        <div v-if="draft.image" class="composer__image-preview">
-          <img :src="draft.image" alt="Prévia da imagem selecionada">
-          <div class="composer__image-preview-info">
-            <code>{{ draft.image }}</code>
-            <UButton color="neutral" variant="ghost" size="xs" @click="draft.image = ''">
-              Remover
-            </UButton>
-          </div>
-        </div>
-
-        <p v-if="uploadingImage" class="composer__image-status" role="status">
-          Enviando imagem…
+        <p v-if="draftBadges.length" class="composer__badges">
+          <span v-for="badge in draftBadges" :key="badge" class="feed__badge">{{ badge }}</span>
         </p>
 
-        <section
-          v-if="imageBucketOpen"
-          id="post-image-bucket"
-          class="composer__image-bucket"
-          aria-label="Bucket de imagens de posts"
-        >
-          <p v-if="bucketLoading" role="status">
-            Carregando imagens…
-          </p>
-          <p v-else-if="!imageAssets.length">
-            Ainda não há imagens. Envie uma imagem para começar.
-          </p>
-          <div v-else class="composer__image-grid">
-            <button
-              v-for="image in imageAssets"
-              :key="image.filename"
-              type="button"
-              class="composer__image-option"
-              :class="{ 'composer__image-option--active': draft.image === image.url }"
-              :aria-label="`Selecionar ${image.filename}`"
-              :aria-pressed="draft.image === image.url"
-              @click="selectPostImage(image)"
+        <div class="composer__image">
+          <UInput
+            v-model="draft.image"
+            placeholder="URL da imagem (opcional)"
+            class="composer__field"
+          />
+
+          <label class="composer__image-upload">
+            <span>Imagem do post (JPEG, PNG ou WebP, até 5 MB)</span>
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              :disabled="uploadingImage"
+              @change="uploadImage"
             >
-              <img :src="image.url" :alt="image.filename" loading="lazy">
-              <span>{{ image.filename }}</span>
-            </button>
+          </label>
+
+          <UButton
+            color="neutral"
+            variant="outline"
+            size="sm"
+            :aria-expanded="imageBucketOpen"
+            aria-controls="post-image-bucket"
+            :disabled="bucketLoading"
+            @click="toggleImageBucket"
+          >
+            {{ imageBucketOpen ? 'Fechar bucket de imagens' : 'Escolher imagem do bucket' }}
+          </UButton>
+
+          <div v-if="draft.image" class="composer__image-preview">
+            <img :src="draft.image" alt="Prévia da imagem selecionada">
+            <div class="composer__image-preview-info">
+              <code>{{ draft.image }}</code>
+              <UButton color="neutral" variant="ghost" size="xs" @click="draft.image = ''">
+                Remover
+              </UButton>
+            </div>
           </div>
-        </section>
-      </div>
 
-      <p v-if="imageError" class="composer__error">
-        {{ imageError }}
+          <p v-if="uploadingImage" class="composer__image-status" role="status">
+            Enviando imagem…
+          </p>
+
+          <section
+            v-if="imageBucketOpen"
+            id="post-image-bucket"
+            class="composer__image-bucket"
+            aria-label="Bucket de imagens de posts"
+          >
+            <p v-if="bucketLoading" role="status">
+              Carregando imagens…
+            </p>
+            <p v-else-if="!imageAssets.length">
+              Ainda não há imagens. Envie uma imagem para começar.
+            </p>
+            <div v-else class="composer__image-grid">
+              <button
+                v-for="image in imageAssets"
+                :key="image.filename"
+                type="button"
+                class="composer__image-option"
+                :class="{ 'composer__image-option--active': draft.image === image.url }"
+                :aria-label="`Selecionar ${image.filename}`"
+                :aria-pressed="draft.image === image.url"
+                @click="selectPostImage(image)"
+              >
+                <img :src="image.url" :alt="image.filename" loading="lazy">
+                <span>{{ image.filename }}</span>
+              </button>
+            </div>
+          </section>
+        </div>
+
+        <p v-if="imageError" class="composer__error">
+          {{ imageError }}
+        </p>
+
+        <p v-if="composerError" class="composer__error">
+          {{ composerError }}
+        </p>
+
+        <div class="composer__actions">
+          <UButton :disabled="!canSubmit" :loading="submitting" @click="submitPost">
+            {{ editingSlug ? 'Salvar alterações' : 'Publicar' }}
+          </UButton>
+          <UButton
+            v-if="editingSlug"
+            color="neutral"
+            variant="ghost"
+            :disabled="submitting"
+            @click="resetDraft"
+          >
+            Cancelar edição
+          </UButton>
+        </div>
+      </section>
+
+      <p v-if="status === 'pending'" class="blog-page__empty">
+        Carregando posts…
       </p>
 
-      <p v-if="composerError" class="composer__error">
-        {{ composerError }}
-      </p>
-
-      <div class="composer__actions">
-        <UButton :disabled="!canSubmit" :loading="submitting" @click="submitPost">
-          {{ editingSlug ? 'Salvar alterações' : 'Publicar' }}
-        </UButton>
-        <UButton
-          v-if="editingSlug"
-          color="neutral"
-          variant="ghost"
-          :disabled="submitting"
-          @click="resetDraft"
-        >
-          Cancelar edição
+      <div v-else-if="postsError" class="blog-page__empty">
+        <p>Não foi possível carregar os posts agora.</p>
+        <UButton color="neutral" variant="ghost" @click="refreshPosts()">
+          Tentar novamente
         </UButton>
       </div>
-    </section>
 
-    <p v-if="status === 'pending'" class="blog-page__empty">
-      Carregando posts…
-    </p>
+      <p v-else-if="!posts?.length" class="blog-page__empty">
+        Nenhum post publicado ainda.
+      </p>
 
-    <div v-else-if="postsError" class="blog-page__empty">
-      <p>Não foi possível carregar os posts agora.</p>
-      <UButton color="neutral" variant="ghost" @click="refreshPosts()">
-        Tentar novamente
-      </UButton>
-    </div>
-
-    <p v-else-if="!posts?.length" class="blog-page__empty">
-      Nenhum post publicado ainda.
-    </p>
-
-    <section v-else class="feed" aria-label="Lista de posts">
-      <article v-for="post in posts" :key="post.id" class="feed__post">
-        <header class="feed__meta">
-          <NuxtLink class="feed__author" :to="`/blog/${post.slug}`">
-            <NuxtImg
-              class="feed__avatar"
-              :src="post.author.name === 'Dasha' || !post.author.avatar ? '/imagens/dasha_icon.webp' : post.author.avatar"
-              :alt="`Avatar de ${post.author.name}`"
-              width="44"
-              height="44"
-              loading="lazy"
-            />
-            <span class="feed__author-info">
-              <span class="feed__author-name">{{ post.author.name }}</span>
+      <section v-else class="feed" aria-label="Lista de posts">
+        <article v-for="post in posts" :key="post.id" class="feed__post">
+          <header class="feed__header">
+            <div class="feed__heading">
               <time class="feed__date" :datetime="post.publishedAt">{{ formatDate(post.publishedAt) }}</time>
-            </span>
-          </NuxtLink>
-          <div class="feed__meta-actions">
-            <span
-              v-for="badge in parseBadges(post.badge)"
-              :key="badge"
-              class="feed__badge"
-            >{{ badge }}</span>
+              <h2 class="feed__title">{{ post.title }}</h2>
+            </div>
             <BlogPostMenu
               v-if="isAdmin"
               :post="post"
@@ -357,33 +342,47 @@ useSeoMeta({
               @edit="startEditingBySlug"
               @delete="deletePost"
             />
+          </header>
+
+          <div class="feed__body">
+            <p v-if="post.description?.trim()" class="feed__description">{{ post.description }}</p>
+
+            <!-- Conteúdo completo, sem limite de altura -->
+            <div class="feed__content" v-html="render(post.content, post.description)" />
+
+            <NuxtImg
+              v-if="post.image"
+              class="feed__image"
+              :src="post.image"
+              :alt="post.title"
+              loading="lazy"
+            />
+
+            <div class="feed__signature">
+              <span class="feed__author-name">— {{ post.author.name }}</span>
+              <NuxtImg
+                class="feed__avatar"
+                :src="post.author.name === 'Dasha' || !post.author.avatar ? '/imagens/dasha_icon.webp' : post.author.avatar"
+                :alt="`Avatar de ${post.author.name}`"
+                width="36"
+                height="36"
+                loading="lazy"
+              />
+            </div>
           </div>
-        </header>
 
-        <h2 class="feed__title">
-          <NuxtLink class="feed__title-link" :to="`/blog/${post.slug}`">{{ post.title }}</NuxtLink>
-        </h2>
-
-        <p class="feed__description">{{ post.description }}</p>
-
-        <!-- Conteúdo completo, sem limite de altura -->
-        <div class="feed__content" v-html="render(post.content, post.description)" />
-
-        <NuxtImg
-          v-if="post.image"
-          class="feed__image"
-          :src="post.image"
-          :alt="post.title"
-          loading="lazy"
-        />
-
-        <footer class="feed__footer">
-          <NuxtLink class="feed__more" :to="`/blog/${post.slug}`">
-            Ver página do post →
-          </NuxtLink>
-        </footer>
-      </article>
-    </section>
+          <footer v-if="parseBadges(post.badge).length" class="feed__footer">
+            <span class="feed__badges">
+              <span
+                v-for="badge in parseBadges(post.badge)"
+                :key="badge"
+                class="feed__badge"
+              >{{ badge }}</span>
+            </span>
+          </footer>
+        </article>
+      </section>
+    </div>
   </main>
 </template>
 
@@ -394,33 +393,6 @@ useSeoMeta({
   margin: 0 auto;
   padding: 2.5rem 1rem 4rem;
   color: #fff;
-}
-
-.blog-page__header {
-  margin-bottom: 2rem;
-}
-
-.blog-page__back {
-  display: inline-block;
-  margin-bottom: 1rem;
-  color: #00ffaa;
-  font-size: 0.9rem;
-  text-decoration: none;
-}
-
-.blog-page__back:hover {
-  text-decoration: underline;
-}
-
-.blog-page__title {
-  margin: 0 0 0.5rem;
-  font-size: clamp(0.5rem, 3vw, 1.5rem);
-  text-shadow: 0 2px 4px rgb(0 0 0 / 60%);
-}
-
-.blog-page__subtitle {
-  margin: 0;
-  color: rgb(255 255 255 / 70%);
 }
 
 .blog-page__empty {
@@ -581,46 +553,61 @@ useSeoMeta({
   padding: 1.25rem 1.25rem 1rem;
 }
 
-.feed__meta {
+.feed__header {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 1rem;
-  margin-bottom: 1rem;
+  margin-bottom: 0.75rem;
 }
 
-.feed__author {
+.feed__heading {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  width: 100%;
+}
+
+/* Assinatura do autor: fecha o corpo do post, alinhada à direita. */
+.feed__signature {
   display: flex;
   align-items: center;
-  gap: 0.65rem;
-  text-decoration: none;
-  color: inherit;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  text-align: right;
 }
 
 .feed__avatar {
-  width: 44px;
-  height: 44px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
   object-fit: cover;
   flex-shrink: 0;
 }
 
-.feed__author-info {
-  display: flex;
-  flex-direction: column;
-}
-
 .feed__author-name {
+  font-size: 0.95rem;
   font-weight: 700;
-}
-
-.feed__author:hover .feed__author-name {
-  color: #00ffaa;
+  color: rgb(255 255 255 / 80%);
 }
 
 .feed__date {
   font-size: 0.8rem;
   color: rgb(255 255 255 / 60%);
+  text-align: right;
+}
+
+/* Rodapé do post: badges fora do corpo. */
+.feed__footer {
+  margin-top: 1rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid rgb(255 255 255 / 8%);
+}
+
+.feed__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
 }
 
 .feed__badge {
@@ -629,33 +616,16 @@ useSeoMeta({
   border-radius: 999px;
   background: rgb(0 255 170 / 12%);
   color: #00ffaa;
-  font-size: 0.75rem;
+  font-size: 0.6rem;
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
 
-.feed__meta-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0.5rem;
-  margin-left: auto;
-}
-
 .feed__title {
-  margin: 0 0 0.5rem;
+  margin: 0;
   font-size: 1.35rem;
   line-height: 1.3;
-}
-
-.feed__title-link {
-  color: inherit;
-  text-decoration: none;
-}
-
-.feed__title-link:hover {
-  color: #00ffaa;
+  text-align: center;
 }
 
 .feed__description {
@@ -717,21 +687,5 @@ useSeoMeta({
   height: auto;
   margin: 0.75rem 0;
   border-radius: 10px;
-}
-
-.feed__footer {
-  margin-top: 0.75rem;
-  padding-top: 0.75rem;
-  border-top: 1px solid rgb(255 255 255 / 8%);
-}
-
-.feed__more {
-  color: #00ffaa;
-  font-size: 0.9rem;
-  text-decoration: none;
-}
-
-.feed__more:hover {
-  text-decoration: underline;
 }
 </style>

@@ -2,7 +2,11 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import type { ManagedUser, ManagedUserRole } from '#shared/types/user'
 
-const { loggedIn, user, fetch: refreshSession } = useUserSession()
+const { user } = useUserSession()
+
+definePageMeta({
+  middleware: 'admin',
+})
 
 useSeoMeta({
   title: 'Usuários | Dasha Cave',
@@ -53,27 +57,12 @@ async function loadAccounts() {
 
 onMounted(async () => {
   try {
-    await $fetch('/api/auth/me')
-    await refreshSession()
-    if (loggedIn.value && user.value?.role === 'admin')
-      await loadAccounts()
+    await loadAccounts()
   }
   catch (cause) {
     showError(cause)
   }
 })
-
-async function logout() {
-  try {
-    await $fetch('/api/auth/logout', { method: 'POST' })
-    await refreshSession()
-    accounts.value = []
-    resetMessages()
-  }
-  catch (cause) {
-    showError(cause)
-  }
-}
 
 async function createAccount() {
   creating.value = true
@@ -182,195 +171,165 @@ function formatDate(value: string) {
       ← Voltar ao editor de livros
     </NuxtLink>
 
-    <section v-if="!loggedIn" class="user-admin__gate">
-      <p class="user-admin__eyebrow">
-        Área de administração
-      </p>
-      <h1>Usuários</h1>
-      <p>Entre com uma conta de administrador para gerenciar as contas do site.</p>
-      <NuxtLink
-        class="user-admin__gate-action"
-        :to="{ path: '/login', query: { redirect: '/admin/usuarios' } }"
-      >
-        Entrar
-      </NuxtLink>
-    </section>
-
-    <section v-else-if="user?.role !== 'admin'" class="user-admin__gate">
-      <p class="user-admin__eyebrow">
-        Perfil de comentador
-      </p>
-      <h1>Usuários</h1>
-      <p>Sua conta pode ler o blog e comentar. Somente administradores gerenciam contas.</p>
-      <button class="user-admin__gate-action" type="button" @click="logout">
-        Sair
-      </button>
-    </section>
-
-    <template v-else>
-      <header class="user-admin__header">
-        <div>
-          <p class="user-admin__eyebrow">
-            Área de administração
-          </p>
-          <h1>Usuários</h1>
-          <p>{{ accounts.length }} contas · {{ adminCount }} administradores</p>
-        </div>
-        <button class="user-admin__ghost" type="button" @click="logout">
-          Sair
-        </button>
-      </header>
-
-      <p v-if="errorMessage" class="user-admin__message user-admin__message--error" role="alert">
-        {{ errorMessage }}
-      </p>
-      <p v-if="notice" class="user-admin__message user-admin__message--notice" role="status">
-        {{ notice }}
-      </p>
-
-      <section class="user-admin__panel" aria-labelledby="create-account-title">
-        <h2 id="create-account-title">
-          Nova conta
-        </h2>
-        <form class="user-admin__create-form" @submit.prevent="createAccount">
-          <label>
-            Nome
-            <input v-model="draft.name" minlength="2" maxlength="100" autocomplete="off" required>
-          </label>
-          <label>
-            E-mail
-            <input v-model="draft.email" type="email" maxlength="254" autocomplete="off" required>
-          </label>
-          <label>
-            Senha (deixe em branco para gerar)
-            <input
-              v-model="draft.password"
-              type="text"
-              minlength="8"
-              maxlength="128"
-              autocomplete="off"
-              placeholder="Mínimo de 8 caracteres"
-            >
-          </label>
-          <label>
-            Perfil
-            <select v-model="draft.role">
-              <option value="commenter">Comentador</option>
-              <option value="admin">Administrador</option>
-            </select>
-          </label>
-          <button type="submit" :disabled="creating">
-            {{ creating ? 'Criando…' : 'Criar conta' }}
-          </button>
-        </form>
-      </section>
-
-      <section class="user-admin__panel" aria-labelledby="account-list-title">
-        <div class="user-admin__list-heading">
-          <h2 id="account-list-title">
-            Contas
-          </h2>
-          <label class="user-admin__search">
-            <span>Buscar</span>
-            <input v-model="query" type="search" placeholder="Nome ou e-mail" autocomplete="off">
-          </label>
-        </div>
-
-        <p v-if="!filteredAccounts.length" class="user-admin__empty">
-          {{ accounts.length ? 'Nenhuma conta corresponde à busca.' : 'Ainda não há contas cadastradas.' }}
+    <header class="user-admin__header">
+      <div>
+        <p class="user-admin__eyebrow">
+          Área de administração
         </p>
+        <h1>Usuários</h1>
+        <p>{{ accounts.length }} contas · {{ adminCount }} administradores</p>
+      </div>
+    </header>
 
-        <ul v-else class="user-admin__list">
-          <li v-for="account in filteredAccounts" :key="account.id" class="user-admin__row">
-            <div class="user-admin__identity">
-              <span class="user-admin__avatar" aria-hidden="true">
-                <img :src="account.avatar || '/imagens/dasha_icon.webp'" alt="" loading="lazy">
-              </span>
-              <div>
-                <p class="user-admin__name">
-                  {{ account.name }}
-                  <span v-if="account.id === user?.id" class="user-admin__you">você</span>
-                </p>
-                <p class="user-admin__email">
-                  {{ account.email }}
-                </p>
-                <p class="user-admin__meta">
-                  Desde {{ formatDate(account.createdAt) }}
-                  <template v-if="account.isConfigAdmin">
-                    · admin por configuração
-                  </template>
-                </p>
-              </div>
+    <p v-if="errorMessage" class="user-admin__message user-admin__message--error" role="alert">
+      {{ errorMessage }}
+    </p>
+    <p v-if="notice" class="user-admin__message user-admin__message--notice" role="status">
+      {{ notice }}
+    </p>
+
+    <section class="user-admin__panel" aria-labelledby="create-account-title">
+      <h2 id="create-account-title">
+        Nova conta
+      </h2>
+      <form class="user-admin__create-form" @submit.prevent="createAccount">
+        <label>
+          Nome
+          <input v-model="draft.name" minlength="2" maxlength="100" autocomplete="off" required>
+        </label>
+        <label>
+          E-mail
+          <input v-model="draft.email" type="email" maxlength="254" autocomplete="off" required>
+        </label>
+        <label>
+          Senha (deixe em branco para gerar)
+          <input
+            v-model="draft.password"
+            type="text"
+            minlength="8"
+            maxlength="128"
+            autocomplete="off"
+            placeholder="Mínimo de 8 caracteres"
+          >
+        </label>
+        <label>
+          Perfil
+          <select v-model="draft.role">
+            <option value="commenter">Comentador</option>
+            <option value="admin">Administrador</option>
+          </select>
+        </label>
+        <button type="submit" :disabled="creating">
+          {{ creating ? 'Criando…' : 'Criar conta' }}
+        </button>
+      </form>
+    </section>
+
+    <section class="user-admin__panel" aria-labelledby="account-list-title">
+      <div class="user-admin__list-heading">
+        <h2 id="account-list-title">
+          Contas
+        </h2>
+        <label class="user-admin__search">
+          <span>Buscar</span>
+          <input v-model="query" type="search" placeholder="Nome ou e-mail" autocomplete="off">
+        </label>
+      </div>
+
+      <p v-if="!filteredAccounts.length" class="user-admin__empty">
+        {{ accounts.length ? 'Nenhuma conta corresponde à busca.' : 'Ainda não há contas cadastradas.' }}
+      </p>
+
+      <ul v-else class="user-admin__list">
+        <li v-for="account in filteredAccounts" :key="account.id" class="user-admin__row">
+          <div class="user-admin__identity">
+            <span class="user-admin__avatar" aria-hidden="true">
+              <img :src="account.avatar || '/imagens/dasha_icon.webp'" alt="" loading="lazy">
+            </span>
+            <div>
+              <p class="user-admin__name">
+                {{ account.name }}
+                <span v-if="account.id === user?.id" class="user-admin__you">você</span>
+              </p>
+              <p class="user-admin__email">
+                {{ account.email }}
+              </p>
+              <p class="user-admin__meta">
+                Desde {{ formatDate(account.createdAt) }}
+                <template v-if="account.isConfigAdmin">
+                  · admin por configuração
+                </template>
+              </p>
             </div>
+          </div>
 
-            <div class="user-admin__row-actions">
-              <span class="user-admin__badge" :class="{ 'user-admin__badge--admin': account.role === 'admin' }">
-                {{ account.role === 'admin' ? 'Administrador' : 'Comentador' }}
-              </span>
+          <div class="user-admin__row-actions">
+            <span class="user-admin__badge" :class="{ 'user-admin__badge--admin': account.role === 'admin' }">
+              {{ account.role === 'admin' ? 'Administrador' : 'Comentador' }}
+            </span>
 
-              <button
-                v-if="account.role === 'admin'"
-                type="button"
-                :disabled="busyId === account.id || account.isConfigAdmin"
-                :title="account.isConfigAdmin ? 'Definido pela configuração do servidor' : undefined"
-                @click="changeRole(account, 'commenter')"
-              >
-                Tornar comentador
-              </button>
-              <button
-                v-else
-                type="button"
-                :disabled="busyId === account.id"
-                @click="changeRole(account, 'admin')"
-              >
-                Tornar administrador
-              </button>
-
-              <button
-                type="button"
-                :disabled="busyId === account.id"
-                @click="startPasswordReset(account)"
-              >
-                {{ passwordTargetId === account.id ? 'Cancelar senha' : 'Redefinir senha' }}
-              </button>
-
-              <button
-                class="user-admin__danger"
-                type="button"
-                :disabled="busyId === account.id || account.isConfigAdmin || account.id === user?.id"
-                :title="account.isConfigAdmin
-                  ? 'Definido pela configuração do servidor'
-                  : account.id === user?.id ? 'Você não pode excluir a própria conta' : undefined"
-                @click="removeAccount(account)"
-              >
-                Excluir
-              </button>
-            </div>
-
-            <form
-              v-if="passwordTargetId === account.id"
-              class="user-admin__password-form"
-              @submit.prevent="submitPasswordReset(account)"
+            <button
+              v-if="account.role === 'admin'"
+              type="button"
+              :disabled="busyId === account.id || account.isConfigAdmin"
+              :title="account.isConfigAdmin ? 'Definido pela configuração do servidor' : undefined"
+              @click="changeRole(account, 'commenter')"
             >
-              <label>
-                Nova senha para {{ account.name }}
-                <input
-                  v-model="newPassword"
-                  type="text"
-                  minlength="8"
-                  maxlength="128"
-                  autocomplete="off"
-                  required
-                >
-              </label>
-              <button type="submit" :disabled="busyId === account.id">
-                Salvar senha
-              </button>
-            </form>
-          </li>
-        </ul>
-      </section>
-    </template>
+              Tornar comentador
+            </button>
+            <button
+              v-else
+              type="button"
+              :disabled="busyId === account.id"
+              @click="changeRole(account, 'admin')"
+            >
+              Tornar administrador
+            </button>
+
+            <button
+              type="button"
+              :disabled="busyId === account.id"
+              @click="startPasswordReset(account)"
+            >
+              {{ passwordTargetId === account.id ? 'Cancelar senha' : 'Redefinir senha' }}
+            </button>
+
+            <button
+              class="user-admin__danger"
+              type="button"
+              :disabled="busyId === account.id || account.isConfigAdmin || account.id === user?.id"
+              :title="account.isConfigAdmin
+                ? 'Definido pela configuração do servidor'
+                : account.id === user?.id ? 'Você não pode excluir a própria conta' : undefined"
+              @click="removeAccount(account)"
+            >
+              Excluir
+            </button>
+          </div>
+
+          <form
+            v-if="passwordTargetId === account.id"
+            class="user-admin__password-form"
+            @submit.prevent="submitPasswordReset(account)"
+          >
+            <label>
+              Nova senha para {{ account.name }}
+              <input
+                v-model="newPassword"
+                type="text"
+                minlength="8"
+                maxlength="128"
+                autocomplete="off"
+                required
+              >
+            </label>
+            <button type="submit" :disabled="busyId === account.id">
+              Salvar senha
+            </button>
+          </form>
+        </li>
+      </ul>
+    </section>
   </main>
 </template>
 
@@ -396,7 +355,6 @@ function formatDate(value: string) {
   color: #00ffaa;
 }
 
-.user-admin__gate,
 .user-admin__panel {
   border: 1px solid rgb(112 230 218 / 30%);
   border-radius: 1rem;
@@ -404,21 +362,9 @@ function formatDate(value: string) {
   box-shadow: 0 12px 32px rgb(0 0 0 / 30%);
 }
 
-.user-admin__gate {
-  width: min(100%, 440px);
-  margin: 4vh auto 0;
-  padding: 2rem;
-}
-
-.user-admin__gate h1,
 .user-admin__header h1 {
   margin: 0;
   font-size: clamp(1.7rem, 5vw, 2.4rem);
-}
-
-.user-admin__gate > p:not(.user-admin__eyebrow) {
-  color: rgb(255 255 255 / 75%);
-  line-height: 1.55;
 }
 
 .user-admin__eyebrow {
@@ -428,27 +374,6 @@ function formatDate(value: string) {
   font-weight: 800;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-}
-
-.user-admin__gate-action {
-  display: flex;
-  min-height: 44px;
-  align-items: center;
-  justify-content: center;
-  margin-top: 1.5rem;
-  border: 1px solid rgb(112 230 218 / 50%);
-  border-radius: 0.6rem;
-  background: linear-gradient(135deg, #005d50 0%, #00626f 100%);
-  color: #fff;
-  font: inherit;
-  font-weight: 700;
-  text-decoration: none;
-}
-
-.user-admin__gate-action:hover,
-.user-admin__gate-action:focus-visible {
-  border-color: #00ffaa;
-  color: #00ffaa;
 }
 
 .user-admin__header {
@@ -542,10 +467,6 @@ function formatDate(value: string) {
 .user-admin select:focus-visible {
   outline: 3px solid #fff;
   outline-offset: 2px;
-}
-
-.user-admin .user-admin__ghost {
-  background: transparent;
 }
 
 .user-admin .user-admin__danger {

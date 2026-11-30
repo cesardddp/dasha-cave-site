@@ -11,6 +11,25 @@ const imageCardClasses: Record<string, string> = {
   'o-parque-dos-pecados': 'home-page__image-parque',
 }
 
+interface MobileTitleArt {
+  src: string
+  width: number
+  height: number
+}
+
+// Wide title art used by the mobile cards; falls back to the book cover when absent.
+const mobileTitleArts: Record<string, MobileTitleArt> = {
+  'eu-fui-uma-boa-garota': { src: '/imagens/eu-fui-uma-boa-garota/banner.webp', width: 300, height: 404 },
+  'trick-me': { src: '/imagens/titulo_capa_trick_me.webp', width: 300, height: 169 },
+  'la-calamita': { src: '/imagens/titulo_capa_la_calamita.webp', width: 300, height: 178 },
+  afrodite: { src: '/imagens/titulo_capa_afrodite.webp', width: 300, height: 86 },
+  'o-parque-dos-pecados': { src: '/imagens/titulo_parque_dos_pecados.webp', width: 1451, height: 749 },
+}
+
+const mobileCards = computed(() =>
+  props.books.map(book => ({ book, art: mobileTitleArts[book.slug] })),
+)
+
 function imageCardClass(slug: string) {
   return imageCardClasses[slug] ?? ''
 }
@@ -22,8 +41,8 @@ function bookColorStyle(book?: Book) {
   }
 }
 
-function mobileBookColorStyle(slug: string) {
-  return bookColorStyle(props.books.find(book => book.slug === slug))
+function bookImageAlt(book: Book) {
+  return book.imageAlt || `Capa de ${book.title}`
 }
 
 function bookAriaLabel(book: Book) {
@@ -37,51 +56,52 @@ function bookAriaLabel(book: Book) {
   <div class="home-book-list">
     <section class="home-page__books home-page__books--mobile" aria-label="Livros">
       <NuxtLink
-        class="home-page__image-link home-page__image-link--eu-fui"
-        to="/livros/eu-fui-uma-boa-garota"
-        aria-label="Conheça Eu Fui uma Boa Garota?, em pré-venda e lançamento"
-        :style="mobileBookColorStyle('eu-fui-uma-boa-garota')"
+        v-for="card in mobileCards"
+        :key="card.book.slug"
+        class="home-page__image-link"
+        :class="imageCardClass(card.book.slug)"
+        :to="`/livros/${card.book.slug}`"
+        :aria-label="bookAriaLabel(card.book)"
+        :style="bookColorStyle(card.book)"
       >
-        <NuxtImg src="/imagens/eu-fui-uma-boa-garota/banner.webp" alt="Capa de Eu Fui uma Boa Garota?" :placeholder="[300, 404]" width="300" height="404" />
-        <span class="home-page__launch-badge" aria-hidden="true">
+        <NuxtImg
+          v-if="card.art"
+          :src="card.art.src"
+          :alt="bookImageAlt(card.book)"
+          :placeholder="[card.art.width, card.art.height]"
+          :width="card.art.width"
+          :height="card.art.height"
+        />
+        <img
+          v-else-if="card.book.image?.startsWith('/api/books/images/')"
+          class="home-page__mobile-cover"
+          :src="card.book.image"
+          :alt="bookImageAlt(card.book)"
+          width="300"
+          height="430"
+          loading="lazy"
+        >
+        <NuxtImg
+          v-else-if="card.book.image"
+          class="home-page__mobile-cover"
+          :src="card.book.image"
+          :alt="bookImageAlt(card.book)"
+          width="300"
+          height="430"
+          loading="lazy"
+        />
+        <span v-else class="home-page__book-cover-placeholder">Capa a adicionar</span>
+        <span
+          v-if="card.book.slug === 'eu-fui-uma-boa-garota'"
+          class="home-page__launch-badge"
+          aria-hidden="true"
+        >
           <span>Pré-venda</span>
           <span>Lançamento</span>
         </span>
-      </NuxtLink>
-      <NuxtLink
-        class="home-page__image-link home-page__image-link--trick-me"
-        to="/livros/trick-me"
-        aria-label="Conheça Trick Me: Spin-off de Ange"
-        :style="mobileBookColorStyle('trick-me')"
-      >
-        <NuxtImg src="/imagens/titulo_capa_trick_me.webp" alt="Trick Me: Um Spin-off de Ange" :placeholder="[300, 169]" width="300" height="169" />
-      </NuxtLink>
-      <NuxtLink
-        class="home-page__image-link home-page__image-la-calamita"
-        to="/livros/la-calamita"
-        aria-label="Conheça La Calamità"
-        :style="mobileBookColorStyle('la-calamita')"
-      >
-        <NuxtImg src="/imagens/titulo_capa_la_calamita.webp" alt="La Calamità" :placeholder="[300, 178]" width="300" height="178" />
-        <span class="home-page__blood" aria-hidden="true">
+        <span v-if="card.book.slug === 'la-calamita'" class="home-page__blood" aria-hidden="true">
           <span v-for="drop in 10" :key="drop" class="home-page__blood-drop" />
         </span>
-      </NuxtLink>
-      <NuxtLink
-        class="home-page__image-link home-page__image-afrodite-ri"
-        to="/livros/afrodite"
-        aria-label="Conheça Afrodite Ri"
-        :style="mobileBookColorStyle('afrodite')"
-      >
-        <NuxtImg src="/imagens/titulo_capa_afrodite.webp" alt="Afrodite Ri" :placeholder="[300, 86]" width="300" height="86" />
-      </NuxtLink>
-      <NuxtLink
-        class="home-page__image-link home-page__image-parque"
-        to="/livros/o-parque-dos-pecados"
-        aria-label="Conheça O Parque dos Pecados"
-        :style="mobileBookColorStyle('o-parque-dos-pecados')"
-      >
-        <NuxtImg src="/imagens/titulo_parque_dos_pecados.webp" alt="O Parque dos Pecados" width="1451" height="749" />
       </NuxtLink>
     </section>
 
@@ -99,7 +119,7 @@ function bookAriaLabel(book: Book) {
           v-if="book.image?.startsWith('/api/books/images/')"
           class="home-page__book-cover"
           :src="book.image"
-          :alt="book.imageAlt || `Capa de ${book.title}`"
+          :alt="bookImageAlt(book)"
           width="300"
           height="430"
           loading="lazy"
@@ -108,7 +128,7 @@ function bookAriaLabel(book: Book) {
           v-else-if="book.image"
           class="home-page__book-cover"
           :src="book.image"
-          :alt="book.imageAlt || `Capa de ${book.title}`"
+          :alt="bookImageAlt(book)"
           width="300"
           height="430"
           loading="lazy"
@@ -127,10 +147,6 @@ function bookAriaLabel(book: Book) {
         </span>
       </NuxtLink>
     </section>
-
-    <NuxtLink class="home-page__admin-link" to="/livros/admin">
-      Área de edição de livros
-    </NuxtLink>
   </div>
 </template>
 
@@ -147,7 +163,7 @@ function bookAriaLabel(book: Book) {
   display: block;
   width: min(100%, 320px);
   margin: 0.5rem auto;
-  border: 1px solid rgb(112 230 218 / 45%);
+  border: 1px solid color-mix(in srgb, var(--book-accent) 70%, transparent);
   border-radius: 25px;
   box-shadow: 0 4px 15px rgb(0 0 0 / 35%);
   transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
@@ -277,6 +293,13 @@ function bookAriaLabel(book: Book) {
   display: block;
   width: 100%;
   height: auto;
+}
+
+.home-page__mobile-cover {
+  position: relative;
+  z-index: 1;
+  max-height: 26rem;
+  object-fit: contain;
 }
 
 .home-page__image-la-calamita::before {
@@ -419,19 +442,6 @@ function bookAriaLabel(book: Book) {
 .home-page__image-link:focus-visible {
   outline: 3px solid #fff;
   outline-offset: 3px;
-}
-
-.home-page__admin-link {
-  margin-top: 1.5rem;
-  color: rgb(255 255 255 / 55%);
-  font-size: 0.75rem;
-  text-decoration: none;
-}
-
-.home-page__admin-link:hover,
-.home-page__admin-link:focus-visible {
-  color: #00ffaa;
-  text-decoration: underline;
 }
 
 @keyframes blood-drip {

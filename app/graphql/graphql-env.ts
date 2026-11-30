@@ -7,12 +7,6 @@ import { createClient } from 'villus'
  * resultados explicitamente — o contrato é o mesmo SDL validado nos testes
  * e2e (test/graphql-posts.http.test.ts), que falha se o schema divergir.
  */
-export interface GqlAuthor {
-  name: string
-  avatar: string | null
-  bio: string | null
-}
-
 export interface GqlPostSummary {
   id: number
   slug: string
@@ -23,11 +17,6 @@ export interface GqlPostSummary {
   badge: string | null
   publishedAt: string
   author: { name: string, avatar: string | null }
-}
-
-export interface GqlPost extends GqlPostSummary {
-  content: string
-  author: GqlAuthor
 }
 
 /** Documentos GraphQL usados pelas páginas. */
@@ -45,26 +34,6 @@ export const PostsQuery = /* GraphQL */ `
       author {
         name
         avatar
-      }
-    }
-  }
-`
-
-export const PostBySlugQuery = /* GraphQL */ `
-  query PostBySlug($slug: String!) {
-    postBySlug(slug: $slug) {
-      id
-      slug
-      title
-      description
-      content
-      image
-      badge
-      publishedAt
-      author {
-        name
-        avatar
-        bio
       }
     }
   }

@@ -26,8 +26,9 @@ function optionalString(value: unknown) {
 }
 
 /**
- * Valida o corpo enviado pelo compositor. Título, descrição e conteúdo são
- * obrigatórios; imagem e badge são opcionais e viram `null` quando vazios.
+ * Valida o corpo enviado pelo compositor. Título e conteúdo são obrigatórios;
+ * descrição é opcional (vira string vazia) e imagem e badge viram `null`
+ * quando vazios.
  */
 export function normalizePostInput(value: unknown): PostInput {
   const body = (value ?? {}) as Record<string, unknown>
@@ -36,10 +37,10 @@ export function normalizePostInput(value: unknown): PostInput {
   const description = typeof body.description === 'string' ? body.description.trim() : ''
   const content = typeof body.content === 'string' ? body.content.trim() : ''
 
-  if (!title || !description || !content) {
+  if (!title || !content) {
     throw createError({
       statusCode: 400,
-      message: 'Título, descrição e conteúdo são obrigatórios',
+      message: 'Título e conteúdo são obrigatórios',
     })
   }
 

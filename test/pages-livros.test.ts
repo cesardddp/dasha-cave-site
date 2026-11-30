@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest'
+import { mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
+
+import LivrosPage from '~/pages/livros/index.vue'
+import { booksFixture } from './fixtures/books'
+
+// Seam 3 (componente): página /livros (a antiga home). Blackbox — assert no
+// que o usuário vê (títulos, links), nunca em estado interno do componente.
+// A página faz useFetch('/api/books'); no ambiente 'nuxt' (happy-dom) não há
+// backend, então mockamos a REDE e deixamos o useFetch real consumir.
+registerEndpoint('/api/books', () => booksFixture)
+
+describe('página Livros', () => {
+  it('renderiza o título', async () => {
+    const wrapper = await mountSuspended(LivrosPage)
+    expect(wrapper.find('.home-page__title').text()).toBe('Dasha Cave')
+  })
+
+  it('tem páginas internas para todos os livros', async () => {
+    const wrapper = await mountSuspended(LivrosPage)
+    const links = wrapper.findAll('a')
+    const hrefs = links.map(l => l.attributes('href'))
+    expect(hrefs).toContain('/livros/eu-fui-uma-boa-garota')
+    expect(hrefs).toContain('/livros/trick-me')
+    expect(hrefs).toContain('/livros/la-calamita')
+    expect(hrefs).toContain('/livros/afrodite')
+    expect(hrefs).toContain('/livros/o-parque-dos-pecados')
+  })
+
+  it('exibe textos alternativos nas imagens (acessibilidade)', async () => {
+    const wrapper = await mountSuspended(LivrosPage)
+    const imgs = wrapper.findAll('img')
+    expect(imgs.length).toBeGreaterThan(0)
+    for (const img of imgs) {
+      expect(img.attributes('alt')).toBeTruthy()
+    }
+  })
+
+  it('usa o mesmo cabeçalho separado do blog: avatar, títulos, bio e links', async () => {
+    const wrapper = await mountSuspended(LivrosPage)
+    const html = wrapper.html()
+    const indexOf = (selector: string) => html.indexOf(selector)
+
+    expect(wrapper.find('.site-identity').exists()).toBe(true)
+    expect(indexOf('home-page__portrait-wrap')).toBeLessThan(indexOf('home-page__title'))
+    expect(indexOf('home-page__title')).toBeLessThan(indexOf('home-page__subtitle'))
+    expect(indexOf('home-page__subtitle')).toBeLessThan(indexOf('home-page__bio'))
+    expect(indexOf('home-page__bio')).toBeLessThan(indexOf('home-page__navigation'))
+    expect(indexOf('home-page__navigation')).toBeLessThan(indexOf('home-page__books'))
+  })
+
+  it('navega para o blog pelo cabeçalho', async () => {
+    const wrapper = await mountSuspended(LivrosPage)
+    const blogLink = wrapper
+      .findAll('.home-page__link')
+      .find(link => link.text().includes('Blog'))
+
+    expect(blogLink?.attributes('href')).toBe('/blog')
+  })
+})
+
+describe('rota raiz', () => {
+  it('redireciona / para /blog', () => {
+    const router = useRouter()
+    const record = router.getRoutes().find(route => route.path === '/')
+
+    expect(record?.redirect).toBe('/blog')
+  })
+})

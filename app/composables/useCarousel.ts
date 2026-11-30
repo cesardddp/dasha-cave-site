@@ -4,36 +4,67 @@ interface SwipeStart {
   pointerId: number
   x: number
   y: number
+  // Elemento que recebeu a captura no pointerdown. Guardar a referência evita
+  // liberar a captura em outro elemento quando o pointerup vem de outro alvo.
+  captureTarget: HTMLElement | null
 }
 
 const SWIPE_THRESHOLD = 48
 
-export function useCarousel(slideCount: number) {
-  if (!Number.isInteger(slideCount) || slideCount < 1) {
-    throw new RangeError('Carousel must contain at least one slide.')
+export function useCarousel(slideCount: number | (() => number)) {
+  // A contagem pode ser reativa: o carrossel valida a cada uso em vez de
+  // congelar o número de slides do momento da criação.
+  function readSlideCount() {
+    const count = typeof slideCount === 'function' ? slideCount() : slideCount
+    if (!Number.isInteger(count) || count < 1) {
+      throw new RangeError('Carousel must contain at least one slide.')
+    }
+
+    return count
   }
+
+  readSlideCount()
 
   const activeSlide = shallowRef(0)
   const swipeStart = shallowRef<SwipeStart | null>(null)
 
   function showPreviousSlide() {
-    activeSlide.value = (activeSlide.value - 1 + slideCount) % slideCount
+    const count = readSlideCount()
+    activeSlide.value = (activeSlide.value - 1 + count) % count
   }
 
   function showNextSlide() {
-    activeSlide.value = (activeSlide.value + 1) % slideCount
+    activeSlide.value = (activeSlide.value + 1) % readSlideCount()
   }
 
   function selectSlide(index: number) {
-    if (!Number.isInteger(index) || index < 0 || index >= slideCount) {
+    const count = readSlideCount()
+    if (!Number.isInteger(index) || index < 0 || index >= count) {
       throw new RangeError('Selected slide is outside the carousel.')
     }
 
     activeSlide.value = index
   }
 
+  // Em toque, o navegador libera a captura sozinho antes do pointerup, mas
+  // hasPointerCapture ainda responde true e releasePointerCapture lança
+  // NotFoundError ("Invalid pointer id"). Por isso o try/catch.
+  function releaseSwipeCapture(start: SwipeStart) {
+    const target = start.captureTarget
+    if (!target) return
+
+    try {
+      if (target.hasPointerCapture(start.pointerId)) {
+        target.releasePointerCapture(start.pointerId)
+      }
+    } catch {
+      // Captura já liberada pelo navegador: nada a fazer.
+    }
+  }
+
   function reset() {
     activeSlide.value = 0
+    if (swipeStart.value) releaseSwipeCapture(swipeStart.value)
     swipeStart.value = null
   }
 
@@ -52,15 +83,24 @@ export function useCarousel(slideCount: number) {
       return
     }
 
-    swipeStart.value = {
+    const target = event.currentTarget instanceof HTMLElement ? event.currentTarget : null
+    const start: SwipeStart = {
       pointerId: event.pointerId,
       x: event.clientX,
       y: event.clientY,
+      captureTarget: null,
     }
 
-    if (event.currentTarget instanceof HTMLElement) {
-      event.currentTarget.setPointerCapture(event.pointerId)
+    if (target) {
+      try {
+        target.setPointerCapture(event.pointerId)
+        start.captureTarget = target
+      } catch {
+        // Sem captura o swipe ainda funciona: pointerup chega por bubbling.
+      }
     }
+
+    swipeStart.value = start
   }
 
   function finishSwipe(event: PointerEvent) {
@@ -70,12 +110,7 @@ export function useCarousel(slideCount: number) {
     }
 
     swipeStart.value = null
-    if (
-      event.currentTarget instanceof HTMLElement
-      && event.currentTarget.hasPointerCapture(event.pointerId)
-    ) {
-      event.currentTarget.releasePointerCapture(event.pointerId)
-    }
+    releaseSwipeCapture(start)
 
     const deltaX = event.clientX - start.x
     const deltaY = event.clientY - start.y
@@ -91,6 +126,7 @@ export function useCarousel(slideCount: number) {
   }
 
   function cancelSwipe() {
+    if (swipeStart.value) releaseSwipeCapture(swipeStart.value)
     swipeStart.value = null
   }
 

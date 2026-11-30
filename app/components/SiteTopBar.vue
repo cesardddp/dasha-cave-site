@@ -14,8 +14,11 @@ async function logout() {
 <template>
   <nav class="topbar" aria-label="Navegação do site">
     <div class="topbar__left">
-      <NuxtLink to="/" class="topbar__link">Dasha Cave</NuxtLink>
+      <NuxtLink to="/livros" class="topbar__link">Livros</NuxtLink>
       <NuxtLink to="/blog" class="topbar__link">Blog</NuxtLink>
+      <NuxtLink v-if="loggedIn && user?.role === 'admin'" to="/livros/admin" class="topbar__link">
+        Livros
+      </NuxtLink>
       <NuxtLink v-if="loggedIn && user?.role === 'admin'" to="/admin/usuarios" class="topbar__link">
         Usuários
       </NuxtLink>

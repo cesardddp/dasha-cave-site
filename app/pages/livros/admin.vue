@@ -2,7 +2,9 @@
 import { computed, onMounted, ref } from 'vue'
 import type { Book } from '#shared/types/book'
 
-const { loggedIn, user, fetch: refreshSession } = useUserSession()
+definePageMeta({
+  middleware: 'admin',
+})
 
 interface AmazonBookImportResult {
   book: Book
@@ -44,6 +46,7 @@ const imageAssets = ref<BookImageAsset[]>([])
 const imageBucketOpen = ref(false)
 const bucketLoading = ref(false)
 const loading = ref(false)
+const ordering = ref(false)
 const errorMessage = ref('')
 const notice = ref('')
 
@@ -77,30 +80,12 @@ async function loadBooks() {
 
 onMounted(async () => {
   try {
-    await $fetch('/api/auth/me')
-    await refreshSession()
-    if (loggedIn.value && user.value?.role === 'admin')
-      await loadBooks()
+    await loadBooks()
   }
   catch (cause) {
     showError(cause)
   }
 })
-
-async function logout() {
-  try {
-    await $fetch('/api/auth/logout', { method: 'POST' })
-    await refreshSession()
-    books.value = []
-    draft.value = emptyBook()
-    originalSlug.value = ''
-    notice.value = ''
-    errorMessage.value = ''
-  }
-  catch (cause) {
-    showError(cause)
-  }
-}
 
 function startNewBook() {
   draft.value = emptyBook()
@@ -230,6 +215,25 @@ async function saveBook() {
   }
 }
 
+async function moveBook(book: Book, direction: 'up' | 'down') {
+  ordering.value = true
+  errorMessage.value = ''
+  notice.value = ''
+  try {
+    books.value = await $fetch<Book[]>(`/api/books/${encodeURIComponent(book.slug)}/move`, {
+      method: 'PUT',
+      body: { direction },
+    })
+    notice.value = 'Ordem atualizada.'
+  }
+  catch (cause) {
+    showError(cause)
+  }
+  finally {
+    ordering.value = false
+  }
+}
+
 async function deleteBook() {
   if (!originalSlug.value || !window.confirm(`Excluir “${draft.value.title}”?`))
     return
@@ -254,212 +258,211 @@ async function deleteBook() {
 
 <template>
   <main class="book-editor">
-    <NuxtLink class="book-editor__back" to="/">← Voltar ao site</NuxtLink>
+    <NuxtLink class="book-editor__back" to="/livros">← Voltar ao site</NuxtLink>
 
-    <section v-if="!loggedIn" class="book-editor__login">
-      <p class="book-editor__eyebrow">Área de edição</p>
-      <h1>Editor de livros</h1>
-      <p>Entre com a mesma conta que você usa no blog para gerenciar os livros.</p>
-      <NuxtLink
-        class="book-editor__login-action"
-        :to="{ path: '/login', query: { redirect: '/livros/admin' } }"
-      >
-        Entrar
-      </NuxtLink>
-      <p>A criação de contas está desativada.</p>
-      <p v-if="errorMessage" class="book-editor__message book-editor__message--error" role="alert">
-        {{ errorMessage }}
-      </p>
-    </section>
+    <header class="book-editor__header">
+      <div>
+        <p class="book-editor__eyebrow">Área de edição</p>
+        <h1>Editor de livros</h1>
+        <p>Edite livros ou importe um produto da Amazon.</p>
+      </div>
+    </header>
 
-    <section v-else-if="user?.role !== 'admin'" class="book-editor__login">
-      <p class="book-editor__eyebrow">Perfil de comentador</p>
-      <h1>Editor de livros</h1>
-      <p>Sua conta pode ler o blog. Somente administradores podem editar livros ou publicar posts.</p>
-      <button class="book-editor__login-action" type="button" @click="logout">
-        Sair
-      </button>
-    </section>
+    <p v-if="errorMessage" class="book-editor__message book-editor__message--error" role="alert">
+      {{ errorMessage }}
+    </p>
+    <p v-if="notice" class="book-editor__message book-editor__message--notice" role="status">
+      {{ notice }}
+    </p>
 
-    <template v-else>
-      <header class="book-editor__header">
-        <div>
-          <p class="book-editor__eyebrow">Área de edição</p>
-          <h1>Editor de livros</h1>
-          <p>Conectado como {{ user?.name }}. Edite livros ou importe um produto da Amazon.</p>
+    <section class="book-editor__import" aria-labelledby="amazon-import-title">
+      <h2 id="amazon-import-title">Importar da Amazon</h2>
+      <form class="book-editor__import-form" @submit.prevent="importFromAmazon">
+        <label for="amazon-url">Link do livro na Amazon Brasil</label>
+        <div class="book-editor__inline-form">
+          <input
+            id="amazon-url"
+            v-model="amazonUrlToImport"
+            type="url"
+            placeholder="https://www.amazon.com.br/dp/..."
+            required
+          >
+          <button type="submit" :disabled="loading">
+            {{ loading ? 'Importando…' : 'Buscar dados, capa e cores' }}
+          </button>
         </div>
-        <button class="book-editor__logout" type="button" @click="logout">Sair</button>
-      </header>
+        <p>Os dados e as cores sugeridas ficam como rascunho até você revisar e salvar.</p>
+      </form>
+    </section>
 
-      <p v-if="errorMessage" class="book-editor__message book-editor__message--error" role="alert">
-        {{ errorMessage }}
-      </p>
-      <p v-if="notice" class="book-editor__message book-editor__message--notice" role="status">
-        {{ notice }}
-      </p>
-
-      <section class="book-editor__import" aria-labelledby="amazon-import-title">
-        <h2 id="amazon-import-title">Importar da Amazon</h2>
-        <form class="book-editor__import-form" @submit.prevent="importFromAmazon">
-          <label for="amazon-url">Link do livro na Amazon Brasil</label>
-          <div class="book-editor__inline-form">
-            <input
-              id="amazon-url"
-              v-model="amazonUrlToImport"
-              type="url"
-              placeholder="https://www.amazon.com.br/dp/..."
-              required
-            >
-            <button type="submit" :disabled="loading">
-              {{ loading ? 'Importando…' : 'Buscar dados, capa e cores' }}
-            </button>
-          </div>
-          <p>Os dados e as cores sugeridas ficam como rascunho até você revisar e salvar.</p>
-        </form>
-      </section>
-
-      <div class="book-editor__workspace">
-        <nav class="book-editor__list" aria-label="Livros cadastrados">
-          <div class="book-editor__list-heading">
-            <h2>Livros</h2>
-            <button type="button" @click="startNewBook">+ Novo</button>
-          </div>
+    <div class="book-editor__workspace">
+      <nav class="book-editor__list" aria-label="Livros cadastrados">
+        <div class="book-editor__list-heading">
+          <h2>Livros</h2>
+          <button type="button" @click="startNewBook">+ Novo</button>
+        </div>
+        <p class="book-editor__list-hint">
+          A ordem abaixo é a ordem exibida no site. Use as setas para reordenar.
+        </p>
+        <div
+          v-for="(book, index) in books"
+          :key="book.slug"
+          class="book-editor__book-row"
+          :class="{ 'book-editor__book-row--active': book.slug === originalSlug }"
+        >
           <button
-            v-for="book in books"
-            :key="book.slug"
             class="book-editor__book-option"
-            :class="{ 'book-editor__book-option--active': book.slug === originalSlug }"
             type="button"
             @click="editBook(book)"
           >
             <img v-if="book.image" :src="book.image" :alt="book.imageAlt" loading="lazy">
             <span>{{ book.title }}</span>
           </button>
-        </nav>
-
-        <form class="book-editor__form" @submit.prevent="saveBook">
-          <h2>{{ isNewBook ? 'Novo livro' : `Editar: ${draft.title}` }}</h2>
-
-          <div class="book-editor__field-grid">
-            <label>
-              Título
-              <input v-model="draft.title" maxlength="180" required>
-            </label>
-            <label>
-              Slug (endereço)
-              <input v-model="draft.slug" maxlength="80" placeholder="Gerado automaticamente pelo título">
-            </label>
-          </div>
-
-          <label>
-            Subtítulo
-            <input v-model="draft.subtitle" maxlength="240">
-          </label>
-
-          <label>
-            Link da Amazon Brasil
-            <input v-model="draft.amazonUrl" type="url" maxlength="2048" required>
-          </label>
-
-          <div class="book-editor__field-grid">
-            <label>
-              Caminho da imagem
-              <input v-model="draft.image" placeholder="/api/books/images/nome-do-arquivo.jpg">
-            </label>
-            <label>
-              Texto alternativo da imagem
-              <input v-model="draft.imageAlt" maxlength="240">
-            </label>
-          </div>
-
-          <label>
-            Enviar uma imagem (JPEG, PNG ou WebP, até 5 MB)
-            <input type="file" accept="image/jpeg,image/png,image/webp" @change="uploadImage">
-          </label>
-
-          <button
-            class="book-editor__bucket-toggle"
-            type="button"
-            :aria-expanded="imageBucketOpen"
-            aria-controls="book-image-bucket"
-            :disabled="bucketLoading"
-            @click="toggleImageBucket"
-          >
-            {{ imageBucketOpen ? 'Fechar bucket de imagens' : 'Escolher imagem do bucket' }}
-          </button>
-
-          <section
-            v-if="imageBucketOpen"
-            id="book-image-bucket"
-            class="book-editor__image-bucket"
-            aria-label="Bucket de imagens"
-          >
-            <p v-if="bucketLoading" role="status">Carregando imagens…</p>
-            <p v-else-if="!imageAssets.length">Ainda não há imagens. Envie uma imagem para começar.</p>
-            <div v-else class="book-editor__image-grid">
-              <button
-                v-for="image in imageAssets"
-                :key="image.filename"
-                class="book-editor__image-option"
-                :class="{ 'book-editor__image-option--active': draft.image === image.url }"
-                type="button"
-                :aria-label="`Selecionar ${image.filename}`"
-                @click="selectBookImage(image)"
-              >
-                <img :src="image.url" :alt="image.filename" loading="lazy">
-                <span>{{ image.filename }}</span>
-              </button>
-            </div>
-          </section>
-
-          <label>
-            Temas (um por linha)
-            <textarea v-model="themesText" rows="4" />
-          </label>
-
-          <label>
-            Sinopse (separe os parágrafos com uma linha em branco)
-            <textarea v-model="synopsisText" rows="8" />
-          </label>
-
-          <label>
-            Aviso etário e de conteúdo
-            <input v-model="draft.ageRating" maxlength="240">
-          </label>
-
-          <div class="book-editor__field-grid">
-            <label>
-              Cor de destaque
-              <input v-model="draft.accent" type="color">
-            </label>
-            <label>
-              Cor secundária
-              <input v-model="draft.secondaryAccent" type="color">
-            </label>
-          </div>
-
-          <label>
-            Detalhes (um por linha)
-            <textarea v-model="detailsText" rows="4" />
-          </label>
-
-          <div class="book-editor__actions">
-            <button type="submit" :disabled="loading">
-              {{ loading ? 'Salvando…' : 'Salvar livro' }}
+          <div class="book-editor__book-move">
+            <button
+              type="button"
+              :disabled="index === 0 || ordering"
+              :aria-label="`Mover ${book.title} para cima`"
+              title="Mover para cima"
+              @click="moveBook(book, 'up')"
+            >
+              ↑
             </button>
             <button
-              v-if="!isNewBook"
-              class="book-editor__delete"
               type="button"
-              :disabled="loading"
-              @click="deleteBook"
+              :disabled="index === books.length - 1 || ordering"
+              :aria-label="`Mover ${book.title} para baixo`"
+              title="Mover para baixo"
+              @click="moveBook(book, 'down')"
             >
-              Excluir
+              ↓
             </button>
           </div>
-        </form>
-      </div>
-    </template>
+        </div>
+      </nav>
+
+      <form class="book-editor__form" @submit.prevent="saveBook">
+        <h2>{{ isNewBook ? 'Novo livro' : `Editar: ${draft.title}` }}</h2>
+
+        <div class="book-editor__field-grid">
+          <label>
+            Título
+            <input v-model="draft.title" maxlength="180" required>
+          </label>
+          <label>
+            Slug (endereço)
+            <input v-model="draft.slug" maxlength="80" placeholder="Gerado automaticamente pelo título">
+          </label>
+        </div>
+
+        <label>
+          Subtítulo
+          <input v-model="draft.subtitle" maxlength="240">
+        </label>
+
+        <label>
+          Link da Amazon Brasil
+          <input v-model="draft.amazonUrl" type="url" maxlength="2048" required>
+        </label>
+
+        <div class="book-editor__field-grid">
+          <label>
+            Caminho da imagem
+            <input v-model="draft.image" placeholder="/api/books/images/nome-do-arquivo.jpg">
+          </label>
+          <label>
+            Texto alternativo da imagem
+            <input v-model="draft.imageAlt" maxlength="240">
+          </label>
+        </div>
+
+        <label>
+          Enviar uma imagem (JPEG, PNG ou WebP, até 5 MB)
+          <input type="file" accept="image/jpeg,image/png,image/webp" @change="uploadImage">
+        </label>
+
+        <button
+          class="book-editor__bucket-toggle"
+          type="button"
+          :aria-expanded="imageBucketOpen"
+          aria-controls="book-image-bucket"
+          :disabled="bucketLoading"
+          @click="toggleImageBucket"
+        >
+          {{ imageBucketOpen ? 'Fechar bucket de imagens' : 'Escolher imagem do bucket' }}
+        </button>
+
+        <section
+          v-if="imageBucketOpen"
+          id="book-image-bucket"
+          class="book-editor__image-bucket"
+          aria-label="Bucket de imagens"
+        >
+          <p v-if="bucketLoading" role="status">Carregando imagens…</p>
+          <p v-else-if="!imageAssets.length">Ainda não há imagens. Envie uma imagem para começar.</p>
+          <div v-else class="book-editor__image-grid">
+            <button
+              v-for="image in imageAssets"
+              :key="image.filename"
+              class="book-editor__image-option"
+              :class="{ 'book-editor__image-option--active': draft.image === image.url }"
+              type="button"
+              :aria-label="`Selecionar ${image.filename}`"
+              @click="selectBookImage(image)"
+            >
+              <img :src="image.url" :alt="image.filename" loading="lazy">
+              <span>{{ image.filename }}</span>
+            </button>
+          </div>
+        </section>
+
+        <label>
+          Temas (um por linha)
+          <textarea v-model="themesText" rows="4" />
+        </label>
+
+        <label>
+          Sinopse (separe os parágrafos com uma linha em branco)
+          <textarea v-model="synopsisText" rows="8" />
+        </label>
+
+        <label>
+          Aviso etário e de conteúdo
+          <input v-model="draft.ageRating" maxlength="240">
+        </label>
+
+        <div class="book-editor__field-grid">
+          <label>
+            Cor de destaque
+            <input v-model="draft.accent" type="color">
+          </label>
+          <label>
+            Cor secundária
+            <input v-model="draft.secondaryAccent" type="color">
+          </label>
+        </div>
+
+        <label>
+          Detalhes (um por linha)
+          <textarea v-model="detailsText" rows="4" />
+        </label>
+
+        <div class="book-editor__actions">
+          <button type="submit" :disabled="loading">
+            {{ loading ? 'Salvando…' : 'Salvar livro' }}
+          </button>
+          <button
+            v-if="!isNewBook"
+            class="book-editor__delete"
+            type="button"
+            :disabled="loading"
+            @click="deleteBook"
+          >
+            Excluir
+          </button>
+        </div>
+      </form>
+    </div>
   </main>
 </template>
 
@@ -485,7 +488,6 @@ async function deleteBook() {
   color: #00ffaa;
 }
 
-.book-editor__login,
 .book-editor__import,
 .book-editor__list,
 .book-editor__form {
@@ -495,21 +497,9 @@ async function deleteBook() {
   box-shadow: 0 12px 32px rgb(0 0 0 / 30%);
 }
 
-.book-editor__login {
-  width: min(100%, 440px);
-  margin: 4vh auto 0;
-  padding: 2rem;
-}
-
-.book-editor__login h1,
 .book-editor__header h1 {
   margin: 0;
   font-size: clamp(1.7rem, 5vw, 2.4rem);
-}
-
-.book-editor__login > p:not(.book-editor__eyebrow, .book-editor__message) {
-  color: rgb(255 255 255 / 75%);
-  line-height: 1.55;
 }
 
 .book-editor__eyebrow {
@@ -578,26 +568,6 @@ async function deleteBook() {
   background: rgb(0 255 170 / 12%);
 }
 
-.book-editor__login-action {
-  display: flex;
-  min-height: 44px;
-  align-items: center;
-  justify-content: center;
-  margin-top: 1.5rem;
-  border: 1px solid rgb(112 230 218 / 50%);
-  border-radius: 0.6rem;
-  background: linear-gradient(135deg, #005d50 0%, #00626f 100%);
-  color: #fff;
-  font-weight: 700;
-  text-decoration: none;
-}
-
-.book-editor__login-action:hover,
-.book-editor__login-action:focus-visible {
-  border-color: #00ffaa;
-  color: #00ffaa;
-}
-
 .book-editor__header {
   display: flex;
   max-width: 1200px;
@@ -610,10 +580,6 @@ async function deleteBook() {
 .book-editor__header p:not(.book-editor__eyebrow) {
   margin-bottom: 0;
   color: rgb(255 255 255 / 75%);
-}
-
-.book-editor__logout {
-  background: transparent !important;
 }
 
 .book-editor__import,
@@ -677,8 +643,53 @@ async function deleteBook() {
   margin-bottom: 0.3rem;
 }
 
+.book-editor__list-hint {
+  margin: 0 0 0.35rem;
+  color: rgb(255 255 255 / 60%);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.book-editor__book-row {
+  display: flex;
+  min-width: 0;
+  align-items: stretch;
+  gap: 0.35rem;
+}
+
+.book-editor__book-move {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
+  gap: 0.2rem;
+}
+
+.book-editor__book-move button {
+  flex: 1 1 0;
+  width: 1.9rem;
+  padding: 0;
+  border: 1px solid rgb(255 255 255 / 22%);
+  border-radius: 0.4rem;
+  background: rgb(255 255 255 / 5%);
+  color: #fff;
+  cursor: pointer;
+  font-size: 0.85rem;
+  line-height: 1;
+}
+
+.book-editor__book-move button:hover:not(:disabled) {
+  border-color: #00ffaa;
+  background: rgb(0 255 170 / 10%);
+}
+
+.book-editor__book-move button:disabled {
+  cursor: not-allowed;
+  opacity: 0.3;
+}
+
 .book-editor__book-option {
   display: flex;
+  flex: 1 1 auto;
   min-width: 0;
   align-items: center;
   padding: 0.5rem;
@@ -691,7 +702,7 @@ async function deleteBook() {
   text-align: left;
 }
 
-.book-editor__book-option--active,
+.book-editor__book-row--active .book-editor__book-option,
 .book-editor__book-option:hover {
   border-color: #00ffaa;
   background: rgb(0 255 170 / 10%);
@@ -811,7 +822,8 @@ async function deleteBook() {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .book-editor__list-heading {
+  .book-editor__list-heading,
+  .book-editor__list-hint {
     grid-column: 1 / -1;
   }
 }

@@ -41,7 +41,7 @@ function handlePageClick(event: MouseEvent) {
     }"
     @click="handlePageClick"
   >
-    <NuxtLink class="book-page__back" to="/">
+    <NuxtLink class="book-page__back" to="/livros">
       ← Voltar para a página inicial
     </NuxtLink>
 
@@ -97,7 +97,7 @@ function handlePageClick(event: MouseEvent) {
 
   <main v-else class="book-page book-page--missing">
     <h1>Livro não encontrado</h1>
-    <NuxtLink class="book-page__back" to="/">Voltar para a página inicial</NuxtLink>
+    <NuxtLink class="book-page__back" to="/livros">Voltar para a página inicial</NuxtLink>
   </main>
 </template>
 

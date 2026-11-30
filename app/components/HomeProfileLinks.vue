@@ -1,16 +1,36 @@
 <script setup lang="ts">
-import { shallowRef } from 'vue'
+import { computed, shallowRef } from 'vue'
+
+const props = withDefaults(defineProps<{
+  /** Esconde o avatar quando ele já aparece em outro ponto do layout. */
+  showPortrait?: boolean
+  /** Remove largura máxima e divisor, para uso dentro de um cabeçalho. */
+  flush?: boolean
+  /**
+   * Destino do atalho de blog. Um valor iniciado por `#` rola até a âncora
+   * na própria página; qualquer outro valor navega para a rota informada.
+   */
+  blogTo?: string
+}>(), {
+  showPortrait: true,
+  flush: false,
+  blogTo: '/blog',
+})
+
+const isBlogAnchor = computed(() => props.blogTo.startsWith('#'))
 
 const bioExpanded = shallowRef(false)
 </script>
 
 <template>
-  <div class="home-profile-links">
+  <div class="home-profile-links" :class="{ 'home-profile-links--flush': flush }">
+    <AuthorPortrait v-if="showPortrait" />
+
     <section class="home-page__bio" aria-label="Sobre Dasha Cave">
       <p
         class="home-page__bio-details"
       >
-        Capricorniana, parte da comunidade LGBTQIAPN+ e neurodivergente.
+        Capricorniane, parte da comunidade LGBTQIAPN+ e neurodivergente.
         <template v-if="!bioExpanded">
           ... <button
             class="home-page__bio-toggle home-page__bio-toggle--inline"
@@ -44,7 +64,10 @@ const bioExpanded = shallowRef(false)
       </button>
     </section>
 
-    <nav class="home-page__navigation" aria-label="Links da Dasha Cave">
+    <nav
+      class="home-page__navigation"
+      aria-label="Links da Dasha Cave"
+    >
       <NuxtLink
         class="home-page__link"
         to="https://www.amazon.com.br/stores/Dasha-Cave/author/B0G86SCW8B?utm_source=dashacave.com.br&utm_medium=link_divulgacao&utm_content=vitrine_autora"
@@ -70,13 +93,21 @@ const bioExpanded = shallowRef(false)
         <span>TikTok</span>
       </NuxtLink>
       <NuxtLink
-        disabled
+        v-if="!isBlogAnchor"
         class="home-page__link"
-        to="/blog/"
+        to="/blog"
       >
         <Icon name="lucide:book-open-text" class="home-page__link-icon" aria-hidden="true" />
         <span>Blog</span>
       </NuxtLink>
+      <a
+        v-else
+        class="home-page__link"
+        :href="blogTo"
+      >
+        <Icon name="lucide:book-open-text" class="home-page__link-icon" aria-hidden="true" />
+        <span>Blog</span>
+      </a>
     </nav>
   </div>
 </template>
@@ -85,12 +116,20 @@ const bioExpanded = shallowRef(false)
 .home-profile-links {
   width: min(100%, 520px);
   margin-inline: auto;
+  padding-top: 1.5rem;
+  /* border-top: 1px solid rgb(112 230 218 / 22%); */
   text-align: left;
+}
+
+.home-profile-links--flush {
+  width: 100%;
+  padding-top: 0;
+  border-top: none;
 }
 
 .home-page__bio {
   width: 100%;
-  margin: 0 auto 0.5rem;
+  margin: 0 auto 0.25rem;
   font-family: "Courier Prime", monospace;
   text-align: left;
 }
@@ -152,35 +191,46 @@ const bioExpanded = shallowRef(false)
 }
 
 .home-page__navigation {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.35rem;
-  width: min(100%, 320px);
-  margin: 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: 0.2rem;
+  row-gap: 0.75rem;
+  width: 100%;
+  margin: 0;
 }
 
 .home-page__link {
+  position: relative;
   box-sizing: border-box;
   display: flex;
-  width: 100%;
-  min-height: 56px;
+  width: auto;
+  min-height: 2rem;
   margin: 0;
   align-items: center;
   justify-content: center;
-  flex-direction: column;
-  gap: 0.1rem;
-  padding: 0.35rem 0.1rem;
+  flex-direction: row;
+  gap: 0.25rem;
+  padding: 0 0.35rem;
   border: 1px solid rgb(112 230 218 / 45%);
-  border-radius: 12px;
+  border-radius: 999px;
   background: linear-gradient(135deg, #0f382a 0%, #1b2622 100%);
-  box-shadow: 0 4px 15px rgb(0 0 0 / 35%);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 30%);
   color: #00ffaa;
   font-size: 0.6875rem;
   font-weight: 600;
-  line-height: 1.15;
+  line-height: 1.1;
+  white-space: nowrap;
   text-align: center;
   text-decoration: none;
   transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+
+/* Estende o alvo de toque para 44 px de altura sem aumentar a pílula visível. */
+.home-page__link::after {
+  content: "";
+  position: absolute;
+  inset: -0.375rem 0;
 }
 
 .home-page__link:hover {
@@ -197,9 +247,9 @@ const bioExpanded = shallowRef(false)
 }
 
 .home-page__link-icon {
-  width: 1rem;
-  height: 1rem;
-  flex: 0 0 1rem;
+  width: 0.75rem;
+  height: 0.75rem;
+  flex: 0 0 0.75rem;
   line-height: 1;
 }
 </style>

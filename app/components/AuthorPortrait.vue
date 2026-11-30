@@ -59,7 +59,6 @@ defineProps<{
   position: absolute;
   width: var(--portrait-bubble-size);
   height: var(--portrait-bubble-size);
-  border: 2px solid #fff;
   border-radius: 50%;
   background-color: transparent;
   background-position: center;
@@ -86,7 +85,7 @@ defineProps<{
 .home-page__portrait-bubble--right-top {
   top: 56%;
   right: -5%;
-  background-image: url('/imagens/profile-emojis/escrita.svg');
+  background-image: url('/imagens/profile-emojis/chave.svg');
 }
 .home-page__portrait-bubble--right-middle {
   top: 72%;
@@ -96,6 +95,6 @@ defineProps<{
 .home-page__portrait-bubble--right-bottom {
   right: 8%;
   bottom: -2%;
-  background-image: url('/imagens/profile-emojis/chave.svg');
+  background-image: url('/imagens/profile-emojis/escrita.svg');
 }
 </style>

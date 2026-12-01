@@ -1,8 +1,24 @@
 import { describe, expect, it } from 'vitest'
 import { mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
+import { nextTick } from 'vue'
 
 import LivrosPage from '~/pages/livros/index.vue'
 import { booksFixture } from './fixtures/books'
+
+// useHead aplica as tags no <head> do happy-dom de forma assíncrona.
+async function readHead() {
+  await nextTick()
+  await new Promise(resolve => setTimeout(resolve, 60))
+  const meta = (selector: string) =>
+    document.querySelector<HTMLMetaElement>(selector)?.content ?? null
+
+  return {
+    title: document.title,
+    canonical: document.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href ?? null,
+    ogTitle: meta('meta[property="og:title"]'),
+    ogUrl: meta('meta[property="og:url"]'),
+  }
+}
 
 // Seam 3 (componente): página /livros (a antiga home). Blackbox — assert no
 // que o usuário vê (títulos, links), nunca em estado interno do componente.
@@ -56,6 +72,16 @@ describe('página Livros', () => {
       .find(link => link.text().includes('Blog'))
 
     expect(blogLink?.attributes('href')).toBe('/blog')
+  })
+
+  it('publica metadados únicos com canonical e Open Graph', async () => {
+    await mountSuspended(LivrosPage)
+    const head = await readHead()
+
+    expect(head.title).toBe('Livros | Dasha Cave')
+    expect(head.canonical).toBe('https://dashacave.com.br/livros')
+    expect(head.ogTitle).toBe('Livros | Dasha Cave')
+    expect(head.ogUrl).toBe('https://dashacave.com.br/livros')
   })
 })
 

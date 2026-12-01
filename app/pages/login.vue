@@ -19,7 +19,7 @@ const title = computed(() => {
   return 'Entrar'
 })
 
-useSeoMeta({ title: () => `${title.value} — Dasha Cave` })
+useSeoMeta({ title: () => `${title.value} — Dasha Cave`, robots: 'noindex, nofollow' })
 
 const visibleError = computed(() => error.value || (
   route.query.error === 'google' && mode.value === 'login'

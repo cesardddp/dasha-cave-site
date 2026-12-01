@@ -1,6 +1,7 @@
+import { SITE_URL } from '#shared/utils/site'
 import { listBooks } from '../utils/books-db'
 
-const siteUrl = 'https://dashacave.com.br'
+const siteUrl = SITE_URL
 const xmlEscapes: Record<string, string> = {
   '<': '&lt;',
   '>': '&gt;',
@@ -15,7 +16,8 @@ function escapeXml(value: string) {
 
 export default defineEventHandler((event) => {
   const paths = [
-    '/',
+    '/blog',
+    '/livros',
     ...listBooks().map(book => `/livros/${encodeURIComponent(book.slug)}`),
   ]
 

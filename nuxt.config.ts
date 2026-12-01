@@ -3,6 +3,11 @@ export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   devtools: { enabled: false },
   css: ['~/assets/css/main.css'],
+  app: {
+    head: {
+      htmlAttrs: { lang: 'pt-BR' },
+    },
+  },
   runtimeConfig: {
     databasePath: '.data/blog.sqlite',
     booksDatabasePath: '.data/books.sqlite',
@@ -21,6 +26,10 @@ export default defineNuxtConfig({
     },
   },
   modules: ['@nuxt/ui', '@nuxt/fonts', '@nuxt/image', '@nuxt/icon', 'nuxt-auth-utils'],
+  routeRules: {
+    // 301 permanente: o endereço antigo da home agora é o blog.
+    '/': { redirect: { to: '/blog', statusCode: 301 } },
+  },
   nitro: {
     compressPublicAssets: { gzip: true },
   },

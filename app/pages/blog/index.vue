@@ -22,6 +22,10 @@ const editingSlug = ref<string | null>(null)
 const composerRef = ref<HTMLElement | null>(null)
 
 // Imagem do post: upload próprio ou reaproveitamento do bucket, igual ao editor de livros.
+// O upload ainda não funciona; até lá os controles ficam escondidos do compositor.
+// O campo `draft.image` continua existindo para preservar imagens de posts antigos.
+const postImagesEnabled = false
+
 interface PostImageAsset {
   filename: string
   url: string
@@ -178,17 +182,24 @@ const formatDate = (value: string) =>
 const render = (content: string | null, fallback?: string) =>
   marked.parse(content || fallback || '', { async: false })
 
+const blogUrl = absoluteUrl('/blog')
+
 useSeoMeta({
-  title: 'Dasha Cave | Escritore de mundos sombrios e romances.🗝️',
-  description: 'Escritora de ficção sombria e romance, com foco em narrativas que transitam entre o horror e o belo 🏳️‍⚧️🏳️‍🌈',
-  ogTitle: 'Dasha Cave',
-  ogDescription: 'Ficção sombria e romances queer entre o horror e o belo.',
-  ogImage: 'https://dashacave.com.br/imagens/dasha_icon.webp',
+  title: 'Blog | Dasha Cave',
+  description: 'Textos, contos e novidades de Dasha Cave: ficção sombria e romances queer entre o horror e o belo 🏳️‍⚧️🏳️‍🌈',
+  ogTitle: 'Blog | Dasha Cave',
+  ogDescription: 'Textos, contos e novidades de Dasha Cave: ficção sombria e romances queer entre o horror e o belo.',
+  ogUrl: blogUrl,
+  ogImage: absoluteUrl('/imagens/dasha_icon.webp'),
   ogImageAlt: 'Avatar ilustrado de Dasha Cave',
   ogType: 'website',
   twitterCard: 'summary_large_image',
-  twitterImage: 'https://dashacave.com.br/imagens/dasha_icon.webp',
+  twitterImage: absoluteUrl('/imagens/dasha_icon.webp'),
   twitterImageAlt: 'Avatar ilustrado de Dasha Cave',
+})
+
+useHead({
+  link: [{ rel: 'canonical', href: blogUrl }],
 })
 </script>
 
@@ -216,7 +227,7 @@ useSeoMeta({
           <span v-for="badge in draftBadges" :key="badge" class="feed__badge">{{ badge }}</span>
         </p>
 
-        <div class="composer__image">
+        <div v-if="postImagesEnabled" class="composer__image">
           <UInput
             v-model="draft.image"
             placeholder="URL da imagem (opcional)"
@@ -289,7 +300,7 @@ useSeoMeta({
           </section>
         </div>
 
-        <p v-if="imageError" class="composer__error">
+        <p v-if="postImagesEnabled && imageError" class="composer__error">
           {{ imageError }}
         </p>
 

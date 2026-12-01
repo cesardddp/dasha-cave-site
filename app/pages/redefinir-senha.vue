@@ -8,7 +8,7 @@ const pending = shallowRef(false)
 const error = shallowRef('')
 const done = shallowRef(false)
 
-useSeoMeta({ title: 'Redefinir senha — Dasha Cave' })
+useSeoMeta({ title: 'Redefinir senha — Dasha Cave', robots: 'noindex, nofollow' })
 
 const title = computed(() => {
   if (!token) return 'Link inválido'

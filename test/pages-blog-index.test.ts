@@ -342,50 +342,65 @@ describe('página Blog (imagem do post)', () => {
   beforeEach(() => {
     session.loggedIn.value = true
     session.user.value = { name: 'Dasha', role: 'admin' }
+    feedPosts = [zenPost]
+    // useAsyncData('blog-posts') reaproveita o payload entre montagens.
+    clearNuxtData('blog-posts')
   })
 
-  it('oferece upload e bucket de imagens para administradores', async () => {
+  // O upload de imagens de post ainda não funciona, então os controles ficam
+  // escondidos mesmo para admin. Quando voltarem, este teste deve mudar.
+  it('esconde os controles de imagem do post no compositor', async () => {
     registerEndpoint('/api/posts/images', () => postImages)
 
     const wrapper = await mountSuspended(BlogIndexPage)
 
-    const input = wrapper.find('.composer__image-upload input[type="file"]')
-    expect(input.exists()).toBe(true)
-    expect(input.attributes('accept')).toBe('image/jpeg,image/png,image/webp')
-
-    const toggle = wrapper.findAll('button')
-      .find(button => button.text().includes('Escolher imagem do bucket'))
-    expect(toggle).toBeTruthy()
-    expect(toggle!.attributes('aria-expanded')).toBe('false')
-  })
-
-  it('não oferece upload de imagem a quem não é admin', async () => {
-    session.user.value = { name: 'Visitante', role: 'commenter' }
-
-    const wrapper = await mountSuspended(BlogIndexPage)
-
+    expect(wrapper.find('.composer').exists()).toBe(true)
+    expect(wrapper.find('.composer__image').exists()).toBe(false)
     expect(wrapper.find('.composer__image-upload input[type="file"]').exists()).toBe(false)
+    expect(wrapper.findAll('button')
+      .some(button => button.text().includes('bucket'))).toBe(false)
   })
 
-  it('lista o bucket e aplica a imagem escolhida ao rascunho', async () => {
-    registerEndpoint('/api/posts/images', () => postImages)
+  it('continua exibindo a imagem já salva no post publicado', async () => {
+    feedPosts = [{ ...zenPost, image: postImages[0]!.url }]
 
-    const wrapper = await mountSuspended(BlogIndexPage)
+    try {
+      const wrapper = await mountSuspended(BlogIndexPage)
 
-    const toggle = wrapper.findAll('button')
-      .find(button => button.text().includes('Escolher imagem do bucket'))
-    await toggle!.trigger('click')
+      await vi.waitFor(() => {
+        expect(wrapper.find('.feed__image').exists()).toBe(true)
+      })
+      // NuxtImg reescreve o src via IPX, então só verificamos o caminho original.
+      expect(wrapper.find('.feed__image').attributes('src')).toContain(postImages[0]!.url)
+    }
+    finally {
+      feedPosts = [zenPost]
+    }
+  })
+})
+
+describe('página Blog (SEO)', () => {
+  beforeEach(() => {
+    session.loggedIn.value = false
+    session.user.value = null
+    feedPosts = [zenPost]
+    clearNuxtData('blog-posts')
+  })
+
+  it('publica metadados únicos com canonical e Open Graph', async () => {
+    await mountSuspended(BlogIndexPage)
+    // useHead aplica as tags no <head> de forma assíncrona.
     await vi.waitFor(() => {
-      expect(wrapper.findAll('.composer__image-option')).toHaveLength(1)
+      expect(document.title).toBe('Blog | Dasha Cave')
     })
 
-    await wrapper.findAll('.composer__image-option')[0]!.trigger('click')
-    await vi.waitFor(() => {
-      expect(wrapper.find('.composer__image-preview img').exists()).toBe(true)
-    })
+    const content = (selector: string) =>
+      document.querySelector<HTMLMetaElement>(selector)?.content
 
-    const preview = wrapper.find('.composer__image-preview img')
-    expect(preview.exists()).toBe(true)
-    expect(preview.attributes('src')).toBe(postImages[0]!.url)
+    expect(document.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href)
+      .toBe('https://dashacave.com.br/blog')
+    expect(content('meta[property="og:title"]')).toBe('Blog | Dasha Cave')
+    expect(content('meta[property="og:url"]')).toBe('https://dashacave.com.br/blog')
+    expect(content('meta[property="og:image"]')).toBe('https://dashacave.com.br/imagens/dasha_icon.webp')
   })
 })

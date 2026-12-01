@@ -5,7 +5,7 @@ const route = useRoute()
 const state = shallowRef<'pending' | 'success' | 'error'>('pending')
 const message = shallowRef('')
 
-useSeoMeta({ title: 'Confirmar e-mail — Dasha Cave' })
+useSeoMeta({ title: 'Confirmar e-mail — Dasha Cave', robots: 'noindex, nofollow' })
 
 const title = computed(() => {
   if (state.value === 'success') return 'E-mail confirmado'

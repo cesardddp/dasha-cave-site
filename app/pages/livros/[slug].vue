@@ -15,10 +15,24 @@ if (error.value && error.value.statusCode !== 404)
 if (import.meta.server && (error.value || !book.value))
   setResponseStatus(404)
 
+const bookUrl = computed(() => absoluteUrl(`/livros/${encodeURIComponent(slug.value)}`))
+
 useSeoMeta({
   title: () => book.value ? `${book.value.title} | Dasha Cave` : 'Livro não encontrado | Dasha Cave',
   description: () => book.value?.synopsis.join(' ').slice(0, 160) || 'Conheça os livros de Dasha Cave.',
   ogType: 'book',
+  ogTitle: () => book.value ? `${book.value.title} | Dasha Cave` : 'Livro não encontrado | Dasha Cave',
+  ogDescription: () => book.value?.synopsis.join(' ').slice(0, 160) || 'Conheça os livros de Dasha Cave.',
+  ogUrl: () => bookUrl.value,
+  ogImage: () => absoluteUrl(book.value?.image || '/imagens/dasha_icon.webp'),
+  ogImageAlt: () => book.value?.imageAlt || 'Avatar ilustrado de Dasha Cave',
+  twitterCard: 'summary_large_image',
+  twitterImage: () => absoluteUrl(book.value?.image || '/imagens/dasha_icon.webp'),
+  twitterImageAlt: () => book.value?.imageAlt || 'Avatar ilustrado de Dasha Cave',
+})
+
+useHead({
+  link: [{ rel: 'canonical', href: bookUrl }],
 })
 
 function handlePageClick(event: MouseEvent) {
@@ -26,7 +40,7 @@ function handlePageClick(event: MouseEvent) {
     event.target === event.currentTarget
     && window.matchMedia('(min-width: 761px)').matches
   ) {
-    navigateTo('/')
+    navigateTo('/livros')
   }
 }
 </script>

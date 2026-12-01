@@ -190,12 +190,16 @@ useSeoMeta({
   ogTitle: 'Blog | Dasha Cave',
   ogDescription: 'Escritore de mundos sombrios e romances. Entre o horror, o queer e o belo. 🏳️‍⚧️🏳️‍🌈',
   ogUrl: blogUrl,
-  ogImage: absoluteUrl('/imagens/dasha_icon.webp'),
-  ogImageAlt: 'Avatar ilustrado de Dasha Cave',
   ogType: 'website',
   twitterCard: 'summary_large_image',
-  twitterImage: absoluteUrl('/imagens/dasha_icon.webp'),
-  twitterImageAlt: 'Avatar ilustrado de Dasha Cave',
+})
+
+// Gera a imagem de compartilhamento com o mesmo avatar + h1/h2 da página.
+defineOgImage('OgCard.takumi', {
+  title: 'Dasha Cave',
+  subtitle: 'Escritore de mundos sombrios e romances.',
+}, {
+  alt: 'Dasha Cave — escritore de mundos sombrios e romances',
 })
 
 useHead({

@@ -16,12 +16,16 @@ useSeoMeta({
   ogTitle: 'Livros | Dasha Cave',
   ogDescription: 'Catálogo de livros de Dasha Cave: ficção sombria e romances queer entre o horror e o belo.',
   ogUrl: livrosUrl,
-  ogImage: absoluteUrl('/imagens/dasha_icon.webp'),
-  ogImageAlt: 'Avatar ilustrado de Dasha Cave',
   ogType: 'website',
   twitterCard: 'summary_large_image',
-  twitterImage: absoluteUrl('/imagens/dasha_icon.webp'),
-  twitterImageAlt: 'Avatar ilustrado de Dasha Cave',
+})
+
+// Gera a imagem de compartilhamento com o mesmo avatar + h1/h2 da página.
+defineOgImage('OgCard.takumi', {
+  title: 'Dasha Cave',
+  subtitle: 'Escritore de mundos sombrios e romances.',
+}, {
+  alt: 'Dasha Cave — escritore de mundos sombrios e romances',
 })
 
 useHead({

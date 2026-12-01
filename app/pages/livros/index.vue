@@ -8,17 +8,24 @@ const { data: books, error: booksError } = await useFetch<Book[]>('/api/books', 
 if (booksError.value)
   throw booksError.value
 
+const livrosUrl = absoluteUrl('/livros')
+
 useSeoMeta({
-  title: 'Dasha Cave | Escritore de mundos sombrios e romances.🗝️',
-  description: 'Escritora de ficção sombria e romance, com foco em narrativas que transitam entre o horror e o belo 🏳️‍⚧️🏳️‍🌈',
-  ogTitle: 'Dasha Cave',
-  ogDescription: 'Ficção sombria e romances queer entre o horror e o belo.',
-  ogImage: 'https://dashacave.com.br/imagens/dasha_icon.webp',
+  title: 'Livros | Dasha Cave',
+  description: 'Catálogo de livros de Dasha Cave: ficção sombria e romances queer, com sinopse, temas e indicação de idade 🏳️‍⚧️🏳️‍🌈',
+  ogTitle: 'Livros | Dasha Cave',
+  ogDescription: 'Catálogo de livros de Dasha Cave: ficção sombria e romances queer entre o horror e o belo.',
+  ogUrl: livrosUrl,
+  ogImage: absoluteUrl('/imagens/dasha_icon.webp'),
   ogImageAlt: 'Avatar ilustrado de Dasha Cave',
   ogType: 'website',
   twitterCard: 'summary_large_image',
-  twitterImage: 'https://dashacave.com.br/imagens/dasha_icon.webp',
+  twitterImage: absoluteUrl('/imagens/dasha_icon.webp'),
   twitterImageAlt: 'Avatar ilustrado de Dasha Cave',
+})
+
+useHead({
+  link: [{ rel: 'canonical', href: livrosUrl }],
 })
 </script>
 

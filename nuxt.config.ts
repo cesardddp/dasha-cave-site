@@ -6,6 +6,20 @@ export default defineNuxtConfig({
   app: {
     head: {
       htmlAttrs: { lang: 'pt-BR' },
+      title: 'Dasha Cave', // default fallback title
+      
+      meta: [
+        { charset: 'utf-8' },
+        { name: 'viewport', content: 'width=device-width, initial-scale=1' },
+        { name: 'robots', content: 'index, follow' },
+        { name: 'author', content: 'Dasha Cave' },
+        { property: 'og:type', content: 'website' },
+        { property: 'og:site_name', content: 'Dasha Cave' },
+        { name: 'twitter:card', content: 'summary_large_image' }
+      ],
+      link: [
+        { rel: 'icon', type: 'image/png', href: '/favicon.ico', sizes: '96x96' },
+      ]
     },
   },
   runtimeConfig: {

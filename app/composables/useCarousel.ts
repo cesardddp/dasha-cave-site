@@ -11,7 +11,16 @@ interface SwipeStart {
 
 const SWIPE_THRESHOLD = 48
 
-export function useCarousel(slideCount: number | (() => number)) {
+interface CarouselOptions {
+  // Slide inicial: lido uma única vez, na criação. Pode vir de um getter para
+  // depender de dados que só existem depois do setup.
+  initialSlide?: number | (() => number)
+}
+
+export function useCarousel(
+  slideCount: number | (() => number),
+  options: CarouselOptions = {},
+) {
   // A contagem pode ser reativa: o carrossel valida a cada uso em vez de
   // congelar o número de slides do momento da criação.
   function readSlideCount() {
@@ -23,9 +32,17 @@ export function useCarousel(slideCount: number | (() => number)) {
     return count
   }
 
-  readSlideCount()
+  const count = readSlideCount()
 
-  const activeSlide = shallowRef(0)
+  function readInitialSlide() {
+    const requested = options.initialSlide
+    if (requested === undefined) return 0
+
+    const index = typeof requested === 'function' ? requested() : requested
+    return Number.isInteger(index) && index >= 0 && index < count ? index : 0
+  }
+
+  const activeSlide = shallowRef(readInitialSlide())
   const swipeStart = shallowRef<SwipeStart | null>(null)
 
   function showPreviousSlide() {

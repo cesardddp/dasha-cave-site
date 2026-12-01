@@ -38,6 +38,7 @@ function bookColorStyle(book?: Book) {
   return {
     '--book-accent': book?.accent ?? '#1a8173',
     '--book-secondary-accent': book?.secondaryAccent ?? '#00626f',
+    '--book-glow-accent': book?.glowAccent || book?.accent || '#1a8173',
   }
 }
 

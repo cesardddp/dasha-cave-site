@@ -11,6 +11,7 @@ interface ColorBucket {
 export interface ImagePalette {
   accent: string
   secondaryAccent: string
+  glowAccent: string
 }
 
 function colorDistance(first: ColorBucket, second: ColorBucket) {
@@ -102,5 +103,7 @@ export async function extractImagePalette(image: Uint8Array): Promise<ImagePalet
   return {
     accent: colorHex(primary),
     secondaryAccent: colorHex(secondary),
+    // O brilho começa igual à cor de destaque; o editor permite trocar depois.
+    glowAccent: colorHex(primary),
   }
 }

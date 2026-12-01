@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { nextTick } from 'vue'
 
 import LivrosPage from '~/pages/livros/index.vue'
+import BookPage from '~/pages/livros/[slug].vue'
 import { booksFixture } from './fixtures/books'
 
 // useHead aplica as tags no <head> do happy-dom de forma assíncrona.
@@ -25,6 +26,7 @@ async function readHead() {
 // A página faz useFetch('/api/books'); no ambiente 'nuxt' (happy-dom) não há
 // backend, então mockamos a REDE e deixamos o useFetch real consumir.
 registerEndpoint('/api/books', () => booksFixture)
+registerEndpoint('/api/books/la-calamita', () => booksFixture[2])
 
 describe('página Livros', () => {
   it('renderiza o título', async () => {
@@ -91,5 +93,50 @@ describe('rota raiz', () => {
     const record = router.getRoutes().find(route => route.path === '/')
 
     expect(record?.redirect).toBe('/blog')
+  })
+})
+
+// O "Voltar" precisa respeitar a origem da navegação: quem chegou pelo
+// carrossel do /blog deve voltar para /blog, não para /livros.
+describe('página de livro', () => {
+  it('usa um botão de voltar em vez de um link fixo para /livros', async () => {
+    const wrapper = await mountSuspended(BookPage, { route: '/livros/la-calamita' })
+    const back = wrapper.find('.book-page__back')
+
+    expect(back.element.tagName).toBe('BUTTON')
+    expect(wrapper.findAll('a[href="/livros"]')).toHaveLength(0)
+  })
+
+  it('volta para a página anterior quando existe histórico', async () => {
+    const router = useRouter()
+    const wrapper = await mountSuspended(BookPage, { route: '/livros/la-calamita' })
+
+    await router.push('/blog')
+    await router.push('/livros/la-calamita')
+    expect(router.options.history.state.back).toBe('/blog')
+
+    const back = vi.spyOn(router, 'back').mockImplementation(() => {})
+    await wrapper.find('.book-page__back').trigger('click')
+
+    expect(back).toHaveBeenCalledTimes(1)
+    back.mockRestore()
+  })
+
+  it('cai em /livros quando não há página anterior', async () => {
+    const router = useRouter()
+    const wrapper = await mountSuspended(BookPage, { route: '/livros/la-calamita' })
+
+    const state = router.options.history.state as { back?: string | null }
+    const previous = state.back
+    state.back = null
+
+    const back = vi.spyOn(router, 'back').mockImplementation(() => {})
+    await wrapper.find('.book-page__back').trigger('click')
+
+    expect(back).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/livros'))
+
+    back.mockRestore()
+    state.back = previous
   })
 })

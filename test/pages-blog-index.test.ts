@@ -401,6 +401,15 @@ describe('página Blog (SEO)', () => {
       .toBe('https://dashacave.com.br/blog')
     expect(content('meta[property="og:title"]')).toBe('Blog | Dasha Cave')
     expect(content('meta[property="og:url"]')).toBe('https://dashacave.com.br/blog')
-    expect(content('meta[property="og:image"]')).toBe('https://dashacave.com.br/imagens/dasha_icon.webp')
+    expect(content('meta[name="twitter:card"]')).toBe('summary_large_image')
+    // A og:image é gerada em runtime pelo nuxt-og-image e não existe quando o
+    // módulo está desligado no ambiente de testes (ver vitest.config.ts).
+  })
+
+  it('não envia a biografia recolhida no HTML renderizado', async () => {
+    const wrapper = await mountSuspended(BlogIndexPage)
+
+    expect(wrapper.html()).not.toContain('Com formação em Filosofia e Nutrição')
+    expect(wrapper.find('#dasha-cave-bio-details').exists()).toBe(false)
   })
 })

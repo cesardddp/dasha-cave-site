@@ -12,7 +12,7 @@ const livrosUrl = absoluteUrl('/livros')
 
 useSeoMeta({
   title: 'Livros | Dasha Cave',
-  description: 'Catálogo de livros de Dasha Cave: ficção sombria e romances queer, com sinopse, temas e indicação de idade 🏳️‍⚧️🏳️‍🌈',
+  description: 'Catálogo de livros de Dasha Cave: mundos sombrios e romances queer, com sinopse, temas e indicação de idade 🏳️‍⚧️🏳️‍🌈',
   ogTitle: 'Livros | Dasha Cave',
   ogDescription: 'Catálogo de livros de Dasha Cave: ficção sombria e romances queer entre o horror e o belo.',
   ogUrl: livrosUrl,

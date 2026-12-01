@@ -244,6 +244,7 @@ export async function importAmazonBook(value: unknown): Promise<AmazonBookImport
   let downloadedImage = ''
   let accent = initialBooks[0].accent
   let secondaryAccent = initialBooks[0].secondaryAccent
+  let glowAccent = initialBooks[0].glowAccent ?? initialBooks[0].accent
   let coverData: Uint8Array | undefined
   if (imageUrl) {
     try {
@@ -265,6 +266,7 @@ export async function importAmazonBook(value: unknown): Promise<AmazonBookImport
         const palette = await extractImagePalette(coverData)
         accent = palette.accent
         secondaryAccent = palette.secondaryAccent
+        glowAccent = palette.glowAccent
       }
       catch {
         warnings.push('Não consegui identificar as cores da capa; escolha as cores manualmente antes de salvar.')
@@ -311,6 +313,7 @@ export async function importAmazonBook(value: unknown): Promise<AmazonBookImport
       details,
       accent,
       secondaryAccent,
+      glowAccent,
     },
     warnings,
   }

@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import type { Book } from '#shared/types/book'
 
 const route = useRoute()
+const router = useRouter()
 const slug = computed(() => String(route.params.slug))
 const { data: book, error } = await useFetch<Book>(
   () => `/api/books/${encodeURIComponent(slug.value)}`,
@@ -35,12 +36,26 @@ useHead({
   link: [{ rel: 'canonical', href: bookUrl }],
 })
 
+// Volta para a página que originou a navegação (ex.: /blog). Só cai no
+// /livros quando não há histórico interno — acesso direto por URL ou link
+// aberto em nova aba.
+function goBack() {
+  if (import.meta.client) {
+    const previous = router.options.history.state.back
+    if (typeof previous === 'string' && previous && previous !== route.fullPath) {
+      router.back()
+      return
+    }
+  }
+  navigateTo('/livros')
+}
+
 function handlePageClick(event: MouseEvent) {
   if (
     event.target === event.currentTarget
     && window.matchMedia('(min-width: 761px)').matches
   ) {
-    navigateTo('/livros')
+    goBack()
   }
 }
 </script>
@@ -55,9 +70,9 @@ function handlePageClick(event: MouseEvent) {
     }"
     @click="handlePageClick"
   >
-    <NuxtLink class="book-page__back" to="/livros">
-      ← Voltar para a página inicial
-    </NuxtLink>
+    <button type="button" class="book-page__back" @click="goBack">
+      ← Voltar
+    </button>
 
     <article class="book-page__card">
       <div class="book-page__art">
@@ -111,7 +126,7 @@ function handlePageClick(event: MouseEvent) {
 
   <main v-else class="book-page book-page--missing">
     <h1>Livro não encontrado</h1>
-    <NuxtLink class="book-page__back" to="/livros">Voltar para a página inicial</NuxtLink>
+    <button type="button" class="book-page__back" @click="goBack">← Voltar</button>
   </main>
 </template>
 
@@ -131,9 +146,14 @@ function handlePageClick(event: MouseEvent) {
   min-height: 44px;
   align-items: center;
   margin: 0 auto 1.25rem;
+  padding: 0;
+  border: 0;
+  background: none;
   color: #fff;
+  font: inherit;
   font-weight: 700;
   text-decoration: none;
+  cursor: pointer;
 }
 
 .book-page__back:hover {

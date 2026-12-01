@@ -3,12 +3,38 @@ import { NuxtLink } from '#components'
 import type { Book } from '#shared/types/book'
 import { useCarousel } from '~/composables/useCarousel'
 
+const props = defineProps<{
+  // Lista externa: usada pelo editor de livros para pré-visualizar o carrossel
+  // com o rascunho ainda não salvo. Sem ela, o componente busca a própria lista.
+  books?: Book[]
+  // No preview não há navegação para o livro nem escrita na URL.
+  preview?: boolean
+}>()
+
 // A vitrine de livros no topo do blog busca a própria lista: a página não
 // precisa saber de livros para exibi-los. Se a API falhar ou vier vazia,
 // o componente simplesmente não renderiza nada.
-const { data: books } = await useFetch<Book[]>('/api/books', { key: 'blog-books' })
+const { data: fetchedBooks } = await useFetch<Book[]>('/api/books', {
+  key: 'blog-books',
+  immediate: props.books === undefined,
+})
 
-const bookList = computed(() => books.value ?? [])
+const bookList = computed(() => props.books ?? fetchedBooks.value ?? [])
+
+const route = useRoute()
+const router = useRouter()
+
+// O livro em exibição vive na URL (?livro=slug) para sobreviver à ida até a
+// página do livro e ao Voltar do navegador.
+function requestedSlideIndex() {
+  if (props.preview) return 0
+
+  const requested = route.query.livro
+  if (typeof requested !== 'string' || !requested) return 0
+
+  const index = bookList.value.findIndex(book => book.slug === requested)
+  return index >= 0 ? index : 0
+}
 
 // useCarousel recebe a contagem como getter: a lista chega de forma assíncrona,
 // então o número de slides só é conhecido depois do fetch.
@@ -18,14 +44,33 @@ const {
   finishSwipe,
   selectSlide,
   startSwipe,
-} = useCarousel(() => Math.max(bookList.value.length, 1))
+} = useCarousel(() => Math.max(bookList.value.length, 1), {
+  initialSlide: requestedSlideIndex,
+})
 
 const activeBook = computed(() => bookList.value[activeSlide.value] ?? bookList.value[0])
 
-function bookColorStyle(book: Book) {
+watch(activeSlide, (index) => {
+  if (props.preview || !import.meta.client) return
+
+  const slug = bookList.value[index]?.slug
+  if (!slug || route.query.livro === slug) return
+
+  // replace: trocar de livro não deve empilhar entradas no histórico.
+  router.replace({ query: { ...route.query, livro: slug } })
+})
+
+function stageColorStyle(book: Book) {
+  // O palco carrega só a cor do livro ativo, usada pelo texto e pelo CTA.
+  return { '--book-accent': book.accent || '#1a8173' }
+}
+
+function bookColorVars(book: Book) {
+  const accent = book.accent || '#1a8173'
   return {
-    '--book-accent': book.accent || '#1a8173',
-    '--book-secondary-accent': book.secondaryAccent || '#00626f',
+    '--book-accent': accent,
+    // O brilho tem cor própria: sem uma terceira cor configurada, cai na primária.
+    '--book-glow-accent': book.glowAccent || accent,
   }
 }
 
@@ -81,12 +126,21 @@ function slideStyle(index: number) {
   const offset = slideOffset(index)
   const distance = Math.abs(offset)
   const scale = distance === 0 ? 1 : distance === 1 ? 0.78 : 0.62
-  const opacity = distance === 0 ? 1 : distance === 1 ? 0.55 : distance === 2 ? 0.3 : 0
+  const imageOpacity = distance === 0 ? 1 : distance === 1 ? 0.75 : 0.5
+
+  // Cada capa mantém o contorno e o brilho do seu próprio livro; só a
+  // intensidade muda conforme a capa se aproxima do centro.
+  const tier = distance === 0 ? 0 : distance === 1 ? 1 : 2
 
   return {
+    ...bookColorVars(bookList.value[index]!),
     '--slide-pos': String(slidePosition(offset)),
     '--slide-scale': String(scale),
-    '--slide-opacity': String(opacity),
+    '--slide-image-opacity': String(imageOpacity),
+    '--slide-border-strength': String([95, 84, 72][tier]),
+    '--slide-glow-strength': String([70, 60, 48][tier]),
+    '--slide-glow-blur': `${[34, 28, 22][tier]}px`,
+    '--slide-glow-offset': `${[16, 12, 8][tier]}px`,
   }
 }
 
@@ -117,14 +171,14 @@ function handleSlideClick(index: number) {
       <h2 class="book-carousel__title">
         Livros
       </h2>
-      <NuxtLink class="book-carousel__all" to="/livros">
+      <NuxtLink v-if="!preview" class="book-carousel__all" to="/livros">
         Ver todos
       </NuxtLink>
     </div>
 
     <div
       class="book-carousel__stage"
-      :style="bookColorStyle(activeBook)"
+      :style="stageColorStyle(activeBook)"
       @pointerdown="startSwipe"
       @pointerup="finishSwipe"
       @pointercancel="cancelSwipe"
@@ -140,13 +194,16 @@ function handleSlideClick(index: number) {
           :aria-current="index === activeSlide ? 'true' : undefined"
         >
           <component
-            :is="index === activeSlide ? NuxtLink : 'button'"
+            :is="index === activeSlide && !preview ? NuxtLink : 'button'"
             class="book-carousel__cover"
-            :class="{ 'book-carousel__cover--side': index !== activeSlide }"
-            :type="index === activeSlide ? undefined : 'button'"
-            :to="index === activeSlide ? `/livros/${book.slug}` : undefined"
+            :class="{
+              'book-carousel__cover--side': index !== activeSlide,
+              'book-carousel__cover--preview': index === activeSlide && preview,
+            }"
+            :type="index === activeSlide && !preview ? undefined : 'button'"
+            :to="index === activeSlide && !preview ? `/livros/${book.slug}` : undefined"
             :aria-label="index === activeSlide ? bookAriaLabel(book) : slideDirectionLabel(index)"
-            :tabindex="index === activeSlide ? undefined : -1"
+            :tabindex="index === activeSlide && !preview ? undefined : -1"
             @click="handleSlideClick(index)"
           >
             <img
@@ -193,9 +250,16 @@ function handleSlideClick(index: number) {
           <p v-if="activeBook.synopsis[0]" class="book-carousel__synopsis">
             {{ activeBook.synopsis[0] }}
           </p>
-          <NuxtLink class="book-carousel__cta" :to="`/livros/${activeBook.slug}`">
+          <NuxtLink
+            v-if="!preview"
+            class="book-carousel__cta"
+            :to="`/livros/${activeBook.slug}`"
+          >
             Conhecer o livro
           </NuxtLink>
+          <span v-else class="book-carousel__cta book-carousel__cta--preview">
+            Conhecer o livro
+          </span>
         </div>
       </Transition>
     </div>
@@ -256,12 +320,11 @@ function handleSlideClick(index: number) {
   top: 50%;
   left: 50%;
   width: var(--cover-width);
-  opacity: var(--slide-opacity);
   transform:
     translate(-50%, -50%)
     translateX(calc(var(--slide-pos) * var(--slide-step)))
     scale(var(--slide-scale));
-  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), opacity 320ms ease;
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .book-carousel__slide--active {
@@ -285,6 +348,8 @@ function handleSlideClick(index: number) {
   pointer-events: none;
 }
 
+/* Cada capa carrega o próprio contorno e o próprio brilho (vindos do slide),
+   para a cor do livro central não vazar para os vizinhos. */
 .book-carousel__cover {
   position: relative;
   display: grid;
@@ -292,11 +357,11 @@ function handleSlideClick(index: number) {
   width: 100%;
   aspect-ratio: 300 / 430;
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--book-accent) 70%, transparent);
+  border: 1px solid color-mix(in srgb, var(--book-accent) calc(var(--slide-border-strength, 70) * 1%), transparent);
   border-radius: 10px;
   background: rgb(0 0 0 / 35%);
-  box-shadow: 0 8px 22px color-mix(in srgb, var(--book-secondary-accent) 55%, transparent);
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  box-shadow: 0 var(--slide-glow-offset, 8px) var(--slide-glow-blur, 22px) color-mix(in srgb, var(--book-glow-accent) calc(var(--slide-glow-strength, 55) * 1%), transparent);
+  transition: border-color 320ms ease, box-shadow 320ms ease;
 }
 
 /* Capas laterais são botões de navegação: herdam a aparência da capa, mas
@@ -308,16 +373,20 @@ function handleSlideClick(index: number) {
   cursor: pointer;
 }
 
-.book-carousel__slide--active .book-carousel__cover {
-  border-color: color-mix(in srgb, var(--book-accent) 95%, transparent);
-  box-shadow: 0 16px 34px color-mix(in srgb, var(--book-secondary-accent) 70%, transparent);
+/* No preview a capa central não navega: vira um <button> só para manter o
+   mesmo elemento, mas sem cromo nem cursor de clique. */
+.book-carousel__cover--preview {
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  cursor: default;
 }
 
 .book-carousel__slide--prev .book-carousel__cover:hover,
 .book-carousel__slide--next .book-carousel__cover:hover,
 .book-carousel__slide--far-prev .book-carousel__cover:hover,
 .book-carousel__slide--far-next .book-carousel__cover:hover {
-  border-color: color-mix(in srgb, var(--book-accent) 85%, transparent);
+  border-color: color-mix(in srgb, var(--book-accent) 95%, transparent);
 }
 
 /* Seta sobre a capa lateral: indica que clicar ali só navega o carrossel. */
@@ -338,18 +407,24 @@ function handleSlideClick(index: number) {
   pointer-events: none;
 }
 
+/* Nas capas laterais só a imagem apaga; o contorno e o brilho continuam sendo
+   os do próprio livro, apenas com menos intensidade. */
 .book-carousel__cover-image {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  opacity: var(--slide-image-opacity, 1);
+  transition: opacity 320ms ease;
 }
 
 .book-carousel__cover-placeholder {
   padding: 0.35rem;
   color: rgb(255 255 255 / 55%);
   font-size: 0.65rem;
+  opacity: var(--slide-image-opacity, 1);
   text-align: center;
+  transition: opacity 320ms ease;
 }
 
 .book-carousel__info {
@@ -403,6 +478,14 @@ function handleSlideClick(index: number) {
   background: color-mix(in srgb, var(--book-accent) 45%, transparent);
 }
 
+/* No preview o CTA é só uma amostra visual: não navega nem reage ao hover. */
+.book-carousel__cta--preview,
+.book-carousel__cta--preview:hover {
+  border-color: color-mix(in srgb, var(--book-accent) 75%, transparent);
+  background: transparent;
+  cursor: default;
+}
+
 .book-carousel__all:focus-visible,
 .book-carousel__cta:focus-visible,
 .book-carousel__cover:focus-visible {
@@ -436,6 +519,9 @@ function handleSlideClick(index: number) {
   .book-info-enter-active,
   .book-info-leave-active,
   .book-carousel__slide,
+  .book-carousel__cover,
+  .book-carousel__cover-image,
+  .book-carousel__cover-placeholder,
   .book-carousel__cta {
     transition: none;
   }

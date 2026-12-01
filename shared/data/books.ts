@@ -19,6 +19,7 @@ export const initialBooks: Book[] = [
     details: ['Novela', 'Português', 'Pré-venda até 15/12/2026'],
     accent: '#8f2632',
     secondaryAccent: '#4a0710',
+    glowAccent: '#8f2632',
   },
   {
     slug: 'trick-me',
@@ -37,6 +38,7 @@ export const initialBooks: Book[] = [
     details: ['84 páginas', 'Português', '28/10/2026', 'Erus Program'],
     accent: '#9f202d',
     secondaryAccent: '#260307',
+    glowAccent: '#9f202d',
   },
   {
     slug: 'la-calamita',
@@ -56,6 +58,7 @@ export const initialBooks: Book[] = [
     details: ['290 páginas', 'Português', '20/09/2026', 'Pílulas do Apocalipse — 2º livro'],
     accent: '#1a8173',
     secondaryAccent: '#00626f',
+    glowAccent: '#1a8173',
   },
   {
     slug: 'afrodite',
@@ -74,6 +77,7 @@ export const initialBooks: Book[] = [
     details: ['44 páginas', 'Português', '10/06/2026', 'Pílulas do Apocalipse — 1º livro'],
     accent: '#a52a36',
     secondaryAccent: '#190306',
+    glowAccent: '#a52a36',
   },
   {
     slug: 'o-parque-dos-pecados',
@@ -94,5 +98,6 @@ export const initialBooks: Book[] = [
     details: ['243 páginas', 'Português', '10/04/2026', 'Série Vittorino — livro 1'],
     accent: '#b44b87',
     secondaryAccent: '#260a2c',
+    glowAccent: '#b44b87',
   },
 ]

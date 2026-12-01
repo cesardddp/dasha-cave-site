@@ -18,6 +18,7 @@ interface BookRow {
   details: string
   accent: string
   secondary_accent: string
+  glow_accent: string
 }
 
 let connection: DatabaseSync | undefined
@@ -36,6 +37,7 @@ function decodeBook(row: BookRow): Book {
     details: JSON.parse(row.details) as string[],
     accent: row.accent,
     secondaryAccent: row.secondary_accent,
+    glowAccent: row.glow_accent,
   }
 }
 
@@ -55,13 +57,17 @@ function database() {
       initialBooks.forEach(book => updateAccent.run(book.secondaryAccent, book.slug))
     }
 
+    // O brilho cai para a cor de destaque quando vazio, então preenchemos a
+    // coluna para o banco refletir o que é exibido.
+    sqlite.exec("update books set glow_accent = accent where glow_accent = ''")
+
     const seeded = sqlite.prepare('select value from books_meta where key = ?').get('initial_books_seeded')
     if (!seeded) {
       const insert = sqlite.prepare(`
         insert or ignore into books (
           slug, title, subtitle, amazon_url, image, image_alt,
-          themes, synopsis, age_rating, details, accent, secondary_accent, sort_order, updated_at
-        ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          themes, synopsis, age_rating, details, accent, secondary_accent, glow_accent, sort_order, updated_at
+        ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `)
 
       initialBooks.forEach((book, index) => {
@@ -78,6 +84,7 @@ function database() {
           JSON.stringify(book.details),
           book.accent,
           book.secondaryAccent,
+          book.glowAccent ?? '',
           index,
           new Date().toISOString(),
         )
@@ -97,7 +104,7 @@ function database() {
 
 const selectFields = `
   slug, title, subtitle, amazon_url, image, image_alt,
-  themes, synopsis, age_rating, details, accent, secondary_accent
+  themes, synopsis, age_rating, details, accent, secondary_accent, glow_accent
 `
 
 export function listBooks() {
@@ -126,8 +133,8 @@ export function createBook(book: Book) {
   sqlite.prepare(`
     insert into books (
       slug, title, subtitle, amazon_url, image, image_alt,
-      themes, synopsis, age_rating, details, accent, secondary_accent, sort_order, updated_at
-    ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      themes, synopsis, age_rating, details, accent, secondary_accent, glow_accent, sort_order, updated_at
+    ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     book.slug,
     book.title,
@@ -141,6 +148,7 @@ export function createBook(book: Book) {
     JSON.stringify(book.details),
     book.accent,
     book.secondaryAccent,
+    book.glowAccent ?? '',
     sortOrder,
     new Date().toISOString(),
   )
@@ -152,7 +160,7 @@ export function updateBook(originalSlug: string, book: Book) {
   database().prepare(`
     update books set
       slug = ?, title = ?, subtitle = ?, amazon_url = ?, image = ?, image_alt = ?,
-      themes = ?, synopsis = ?, age_rating = ?, details = ?, accent = ?, secondary_accent = ?, updated_at = ?
+      themes = ?, synopsis = ?, age_rating = ?, details = ?, accent = ?, secondary_accent = ?, glow_accent = ?, updated_at = ?
     where slug = ?
   `).run(
     book.slug,
@@ -167,6 +175,7 @@ export function updateBook(originalSlug: string, book: Book) {
     JSON.stringify(book.details),
     book.accent,
     book.secondaryAccent,
+    book.glowAccent ?? '',
     new Date().toISOString(),
     originalSlug,
   )

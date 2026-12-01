@@ -94,6 +94,12 @@ export function normalizeBookInput(value: unknown): Book {
     throw createError({ statusCode: 400, message: 'A cor secundária deve estar no formato #RRGGBB' })
   }
 
+  // Vazio significa "usar a cor de destaque", então não é erro.
+  const glowAccent = stringField(body.glowAccent ?? '', 'glowAccent', 7)
+  if (glowAccent && !/^#[\da-f]{6}$/i.test(glowAccent)) {
+    throw createError({ statusCode: 400, message: 'A cor do brilho deve estar no formato #RRGGBB' })
+  }
+
   return {
     slug,
     title,
@@ -107,5 +113,6 @@ export function normalizeBookInput(value: unknown): Book {
     details: listField(body.details, 'details', 30, 240),
     accent,
     secondaryAccent,
+    glowAccent,
   }
 }

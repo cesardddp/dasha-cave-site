@@ -11,4 +11,6 @@ export interface Book {
   details: string[]
   accent: string
   secondaryAccent: string
+  // Cor do brilho ao redor da capa. Vazio significa "usar `accent`.
+  glowAccent?: string
 }

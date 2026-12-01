@@ -186,9 +186,9 @@ const blogUrl = absoluteUrl('/blog')
 
 useSeoMeta({
   title: 'Blog | Dasha Cave',
-  description: 'Textos, contos e novidades de Dasha Cave: ficção sombria e romances queer entre o horror e o belo 🏳️‍⚧️🏳️‍🌈',
+  description: 'Escritore de mundos sombrios e romances. Entre o horror, o queer e o belo. 🏳️‍⚧️🏳️‍🌈',
   ogTitle: 'Blog | Dasha Cave',
-  ogDescription: 'Textos, contos e novidades de Dasha Cave: ficção sombria e romances queer entre o horror e o belo.',
+  ogDescription: 'Escritore de mundos sombrios e romances. Entre o horror, o queer e o belo. 🏳️‍⚧️🏳️‍🌈',
   ogUrl: blogUrl,
   ogImage: absoluteUrl('/imagens/dasha_icon.webp'),
   ogImageAlt: 'Avatar ilustrado de Dasha Cave',

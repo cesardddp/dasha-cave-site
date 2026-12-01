@@ -44,7 +44,7 @@ const bioExpanded = shallowRef(false)
         </template>
       </p>
       <div
-        v-show="bioExpanded"
+        v-if="bioExpanded"
         id="dasha-cave-bio-details"
         class="home-page__bio-extra"
         aria-label="Mais sobre Dasha Cave"

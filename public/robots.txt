@@ -1,4 +1,7 @@
 User-Agent: *
 Disallow:
+Disallow: /admin/
+Disallow: /login
+Disallow: /usuarios
 
 Sitemap: https://dashacave.com.br/sitemap.xml

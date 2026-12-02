@@ -43,6 +43,14 @@ export default defineNuxtConfig({
   site: {
     url: 'https://dashacave.com.br',
     name: 'Dasha Cave',
+    multiTenancy: [
+      {
+        hosts: ['test.dashacave.com.br'],
+        config: {
+          url: 'https://test.dashacave.com.br',
+        },
+      },
+    ],
   },
   // Fontes usadas pelo card de compartilhamento. `global: true` injeta o
   // @font-face no <head> e garante que o nuxt-og-image consiga baixar o arquivo.

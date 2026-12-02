@@ -37,7 +37,7 @@ function imageCardClass(slug: string) {
 function bookColorStyle(book?: Book) {
   return {
     '--book-accent': book?.accent ?? '#1a8173',
-    '--book-secondary-accent': book?.secondaryAccent ?? '#00626f',
+    '--book-glow-accent': book?.glowAccent ?? book?.accent ?? '#1a8173',
     '--book-glow-accent': book?.glowAccent || book?.accent || '#1a8173',
   }
 }
@@ -177,7 +177,7 @@ function bookAriaLabel(book: Book) {
   background: linear-gradient(
     135deg,
     color-mix(in srgb, var(--book-accent) 76%, #080808),
-    color-mix(in srgb, var(--book-secondary-accent) 76%, #080808)
+    color-mix(in srgb, var(--book-glow-accent) 76%, #080808)
   );
 }
 
@@ -324,7 +324,7 @@ function bookAriaLabel(book: Book) {
 .home-page__image-afrodite-ri {
   isolation: isolate;
   border-color: color-mix(in srgb, var(--book-accent) 70%, transparent);
-  background: linear-gradient(135deg, var(--book-accent), var(--book-secondary-accent));
+  background: linear-gradient(135deg, var(--book-accent), var(--book-glow-accent));
   box-shadow: 0 4px 15px rgb(0 0 0 / 55%), 0 0 12px color-mix(in srgb, var(--book-accent) 30%, transparent);
 }
 
@@ -349,7 +349,7 @@ function bookAriaLabel(book: Book) {
 .home-page__image-parque {
   isolation: isolate;
   border-color: color-mix(in srgb, var(--book-accent) 70%, transparent);
-  background: linear-gradient(135deg, var(--book-accent), var(--book-secondary-accent));
+  background: linear-gradient(135deg, var(--book-accent), var(--book-glow-accent));
   box-shadow: 0 4px 15px rgb(0 0 0 / 55%), 0 0 12px color-mix(in srgb, var(--book-accent) 30%, transparent);
 }
 
@@ -373,7 +373,7 @@ function bookAriaLabel(book: Book) {
 
 .home-page__image-link--eu-fui {
   border-color: color-mix(in srgb, var(--book-accent) 75%, transparent);
-  background: linear-gradient(145deg, var(--book-accent), var(--book-secondary-accent));
+  background: linear-gradient(145deg, var(--book-accent), var(--book-glow-accent));
   box-shadow: 0 4px 15px rgb(0 0 0 / 35%);
 }
 
@@ -382,7 +382,7 @@ function bookAriaLabel(book: Book) {
   background: linear-gradient(
     145deg,
     color-mix(in srgb, var(--book-accent) 75%, #fff),
-    color-mix(in srgb, var(--book-secondary-accent) 80%, #080808)
+    color-mix(in srgb, var(--book-glow-accent) 80%, #080808)
   );
   box-shadow: 0 0 18px color-mix(in srgb, var(--book-accent) 55%, transparent);
 }
@@ -390,7 +390,7 @@ function bookAriaLabel(book: Book) {
 .home-page__image-link--trick-me {
   isolation: isolate;
   border-color: color-mix(in srgb, var(--book-accent) 70%, transparent);
-  background: linear-gradient(135deg, var(--book-accent), var(--book-secondary-accent));
+  background: linear-gradient(135deg, var(--book-accent), var(--book-glow-accent));
   box-shadow: 0 4px 15px rgb(0 0 0 / 55%), 0 0 12px color-mix(in srgb, var(--book-accent) 30%, transparent);
 }
 
@@ -418,25 +418,25 @@ function bookAriaLabel(book: Book) {
 
 .home-page__image-la-calamita:hover {
   border-color: color-mix(in srgb, var(--book-accent) 75%, #fff);
-  background: linear-gradient(135deg, var(--book-accent), var(--book-secondary-accent));
+  background: linear-gradient(135deg, var(--book-accent), var(--book-glow-accent));
   box-shadow: 0 0 15px color-mix(in srgb, var(--book-accent) 45%, transparent);
 }
 
 .home-page__image-afrodite-ri:hover {
   border-color: color-mix(in srgb, var(--book-accent) 75%, #fff);
-  background: linear-gradient(135deg, var(--book-accent), var(--book-secondary-accent));
+  background: linear-gradient(135deg, var(--book-accent), var(--book-glow-accent));
   box-shadow: 0 0 18px color-mix(in srgb, var(--book-accent) 55%, transparent);
 }
 
 .home-page__image-parque:hover {
   border-color: color-mix(in srgb, var(--book-accent) 75%, #fff);
-  background: linear-gradient(135deg, var(--book-accent), var(--book-secondary-accent));
+  background: linear-gradient(135deg, var(--book-accent), var(--book-glow-accent));
   box-shadow: 0 0 18px color-mix(in srgb, var(--book-accent) 55%, transparent);
 }
 
 .home-page__image-link--trick-me:hover {
   border-color: color-mix(in srgb, var(--book-accent) 75%, #fff);
-  background: linear-gradient(135deg, var(--book-accent), var(--book-secondary-accent));
+  background: linear-gradient(135deg, var(--book-accent), var(--book-glow-accent));
   box-shadow: 0 0 18px color-mix(in srgb, var(--book-accent) 55%, transparent);
 }
 

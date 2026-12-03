@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, shallowRef } from 'vue'
+import { computed } from 'vue'
 
 const props = withDefaults(defineProps<{
   /** Esconde o avatar quando ele já aparece em outro ponto do layout. */
@@ -18,56 +18,32 @@ const props = withDefaults(defineProps<{
 })
 
 const isBlogAnchor = computed(() => props.blogTo.startsWith('#'))
-
-const bioExpanded = shallowRef(false)
 </script>
 
 <template>
   <div class="home-profile-links" :class="{ 'home-profile-links--flush': flush }">
     <AuthorPortrait v-if="showPortrait" />
 
-    <section class="home-page__bio" aria-label="Sobre Dasha Cave">
-      <p
-        class="home-page__bio-details"
-      >
-        Capricorniane, parte da comunidade LGBTQIAPN+ e neurodivergente.
-        <template v-if="!bioExpanded">
-          ... <button
-            class="home-page__bio-toggle home-page__bio-toggle--inline"
-            type="button"
-            :aria-expanded="bioExpanded"
-            aria-controls="dasha-cave-bio-details"
-            @click="bioExpanded = true"
-          >
-            ver mais
-          </button>
-        </template>
-      </p>
-      <div
-        v-if="bioExpanded"
-        id="dasha-cave-bio-details"
-        class="home-page__bio-extra"
-        aria-label="Mais sobre Dasha Cave"
-      >
-        Com formação em Filosofia e Nutrição, dedico-me à escrita de amores fora do convencional,
-        explorando temas intensos, atmosferas sombrias, suspense e paixão.
-      </div>
-      <button
-        v-if="bioExpanded"
-        class="home-page__bio-toggle"
-        type="button"
-        :aria-expanded="bioExpanded"
-        aria-controls="dasha-cave-bio-details"
-        @click="bioExpanded = false"
-      >
-        Ver menos
-      </button>
-    </section>
-
     <nav
       class="home-page__navigation"
       aria-label="Links da Dasha Cave"
     >
+      <NuxtLink
+        v-if="!isBlogAnchor"
+        class="home-page__link"
+        to="/blog"
+      >
+        <Icon name="lucide:book-open-text" class="home-page__link-icon" aria-hidden="true" />
+        <span>Blog</span>
+      </NuxtLink>
+      <a
+        v-else
+        class="home-page__link"
+        :href="blogTo"
+      >
+        <Icon name="lucide:book-open-text" class="home-page__link-icon" aria-hidden="true" />
+        <span>Blog</span>
+      </a>
       <NuxtLink
         class="home-page__link"
         to="https://www.amazon.com.br/stores/Dasha-Cave/author/B0G86SCW8B?utm_source=dashacave.com.br&utm_medium=link_divulgacao&utm_content=vitrine_autora"
@@ -92,22 +68,6 @@ const bioExpanded = shallowRef(false)
         <Icon name="simple-icons:tiktok" class="home-page__link-icon" aria-hidden="true" />
         <span>TikTok</span>
       </NuxtLink>
-      <NuxtLink
-        v-if="!isBlogAnchor"
-        class="home-page__link"
-        to="/blog"
-      >
-        <Icon name="lucide:book-open-text" class="home-page__link-icon" aria-hidden="true" />
-        <span>Blog</span>
-      </NuxtLink>
-      <a
-        v-else
-        class="home-page__link"
-        :href="blogTo"
-      >
-        <Icon name="lucide:book-open-text" class="home-page__link-icon" aria-hidden="true" />
-        <span>Blog</span>
-      </a>
     </nav>
   </div>
 </template>
@@ -125,69 +85,6 @@ const bioExpanded = shallowRef(false)
   width: 100%;
   padding-top: 0;
   border-top: none;
-}
-
-.home-page__bio {
-  width: 100%;
-  margin: 0 auto 0.25rem;
-  font-family: "Courier Prime", monospace;
-  text-align: left;
-}
-
-.home-page__bio-details {
-  margin: 0;
-  color: rgb(255 255 255 / 92%);
-  font-size: 0.975rem;
-  line-height: 1.65;
-  text-wrap: pretty;
-  transition: none;
-}
-
-.home-page__bio-details--expanded {
-  margin-bottom: 0.25rem;
-}
-
-.home-page__bio-extra {
-  margin-top: 0.25rem;
-  color: rgb(255 255 255 / 92%);
-  font-size: 0.975rem;
-  line-height: 1.65;
-  text-wrap: pretty;
-}
-
-.home-page__bio-toggle {
-  min-width: 44px;
-  min-height: 44px;
-  margin-top: 0.25rem;
-  padding: 0.5rem 0;
-  border: 0;
-  background: transparent;
-  color: #00ffaa;
-  font: inherit;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.home-page__bio-toggle--inline {
-  display: inline;
-  min-width: 0;
-  min-height: 0;
-  margin: 0;
-  padding: 0;
-  font-size: inherit;
-  line-height: inherit;
-  vertical-align: baseline;
-}
-
-.home-page__bio-toggle:hover {
-  text-decoration: underline;
-  text-underline-offset: 0.25rem;
-}
-
-.home-page__bio-toggle:focus-visible {
-  border-radius: 4px;
-  outline: 3px solid #fff;
-  outline-offset: 3px;
 }
 
 .home-page__navigation {

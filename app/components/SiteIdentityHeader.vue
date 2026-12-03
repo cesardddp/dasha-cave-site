@@ -2,8 +2,12 @@
 withDefaults(defineProps<{
   /** Destino do botão Blog: rota (`/blog`) ou âncora na própria página (`#postagens`). */
   blogTo?: string
+  showSubtitle?: boolean
+  showProfileLinks?: boolean
 }>(), {
   blogTo: '/blog',
+  showSubtitle: true,
+  showProfileLinks: true,
 })
 </script>
 
@@ -11,10 +15,11 @@ withDefaults(defineProps<{
   <header class="site-identity">
     <div class="site-identity__row">
       <AuthorPortrait layout="inline" />
-      <HomeIdentity layout="inline" />
+      <HomeIdentity layout="inline" :show-subtitle="showSubtitle" />
     </div>
 
     <HomeProfileLinks
+      v-if="showProfileLinks"
       flush
       :show-portrait="false"
       :blog-to="blogTo"

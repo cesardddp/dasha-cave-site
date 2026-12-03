@@ -31,7 +31,6 @@
     "nuxt": "^4.6.4",
     "nuxt-auth-utils": "^0.6.2",
     "nuxt-og-image": "^7.3.0",
-    "pino": "^10.4.0",
     "sharp": "^0.35.5",
     "tailwindcss": "^4.3.5",
     "villus": "^3.5.2",

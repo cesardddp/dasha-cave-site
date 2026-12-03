@@ -1,19 +1,106 @@
 <script setup lang="ts">
-import { marked } from 'marked'
+import type { Book } from '#shared/types/book'
 import { parseBadges } from '~~/shared/utils/badges'
+import { BOOK_EXTRA_POST_TYPE, DEFAULT_POST_TYPE, postTypeLabel } from '~~/shared/utils/post-types'
+import { formatPostDate } from '~/utils/markdown'
+import { buildExcerpt, type PostExcerpt } from '~/utils/post-excerpt'
+
+const route = useRoute()
+const router = useRouter()
+
+// Filtros do topo: tipo do post (?tipo=) e livro (?filtro-livro=). Moram na URL
+// para o link de "conteúdo extra" de um livro abrir o blog já filtrado.
+// (?livro= pertence ao carrossel de livros, por isso o nome diferente.)
+const filterType = ref('')
+const filterBookSlug = ref('')
+
+function readFiltersFromQuery() {
+  const tipo = route.query.tipo
+  const livro = route.query['filtro-livro']
+  const nextType = typeof tipo === 'string' ? tipo : ''
+  const nextBook = typeof livro === 'string' ? livro : ''
+
+  if (filterType.value !== nextType) filterType.value = nextType
+  if (filterBookSlug.value !== nextBook) filterBookSlug.value = nextBook
+}
+
+readFiltersFromQuery()
 
 // Consome via GraphQL (useBlogPosts → /api/graphql). A listagem é um feed
 // estilo rede social: cada post é um bloco vertical com data e título no topo,
-// conteúdo completo em Markdown, assinatura do autor ao fim do corpo e badges
-// no rodapé — sem truncamento e sem rota dedicada.
-const { data: posts, status, error: postsError, refresh: refreshPosts } = await useBlogPosts()
+// um trecho do conteúdo em Markdown e a assinatura do autor ao fim do corpo.
+// O texto completo (e a rota dedicada) fica em /blog/<slug>.
+const { data: posts, status, error: postsError, refresh: refreshPosts } = await useBlogPosts(() => ({
+  type: filterType.value,
+  bookSlug: filterBookSlug.value,
+}))
+
+// Lista sem filtro: alimenta as opções do topo e as sugestões do compositor.
+// Chave própria para não colidir com o feed filtrado.
+const { data: allPosts } = await useBlogPosts({}, 'blog-posts-all')
+
+// Mesma chave usada pelo BlogBookCarousel: o Nuxt deduplica o fetch.
+const { data: books } = await useFetch<Book[]>('/api/books', { key: 'blog-books' })
+
+const typeOptions = computed(() => {
+  const seen = new Set<string>()
+  for (const post of allPosts.value ?? []) {
+    if (post.type) seen.add(post.type)
+  }
+  return [...seen].map(type => ({ value: type, label: postTypeLabel(type) }))
+})
+
+const bookOptions = computed(() =>
+  (books.value ?? []).map(book => ({ value: book.slug, label: book.title })),
+)
+
+// O seletor de livro só faz sentido para conteúdos extras de livro.
+const showBookFilter = computed(() =>
+  filterType.value === BOOK_EXTRA_POST_TYPE || Boolean(filterBookSlug.value),
+)
+
+function selectType(type: string) {
+  filterType.value = filterType.value === type ? '' : type
+  if (filterType.value !== BOOK_EXTRA_POST_TYPE) filterBookSlug.value = ''
+}
+
+function syncFiltersToQuery() {
+  const query = { ...route.query }
+  if (filterType.value) query.tipo = filterType.value
+  else delete query.tipo
+
+  if (filterBookSlug.value && filterType.value === BOOK_EXTRA_POST_TYPE) query['filtro-livro'] = filterBookSlug.value
+  else delete query['filtro-livro']
+
+  if (query.tipo === route.query.tipo && query['filtro-livro'] === route.query['filtro-livro']) return
+  router.replace({ query })
+}
+
+// Voltar/avançar do navegador e links externos atualizam os campos locais.
+watch(() => [route.query.tipo, route.query['filtro-livro']], readFiltersFromQuery)
+watch([filterType, filterBookSlug], syncFiltersToQuery)
+
+const hasFilters = computed(() => Boolean(filterType.value || filterBookSlug.value))
+
+/** Recarrega o feed e as opções de filtro (usado após criar/editar/apagar). */
+async function refreshAllPosts() {
+  await Promise.all([refreshNuxtData('blog-posts'), refreshNuxtData('blog-posts-all')])
+}
 
 // Compositor inline: só admin cria posts. O endpoint já rejeita não-admin
 // no servidor; isto apenas evita mostrar o formulário para quem não pode usar.
 const { loggedIn, user } = useUserSession()
 const isAdmin = computed(() => loggedIn.value && user.value?.role === 'admin')
 
-const draft = reactive({ title: '', description: '', content: '', badge: '', image: '' })
+const draft = reactive({
+  title: '',
+  description: '',
+  content: '',
+  badge: '',
+  type: '',
+  bookSlug: '',
+  images: [] as string[],
+})
 // Prévia dos badges: o campo guarda tudo junto, separado por espaço.
 const draftBadges = computed(() => parseBadges(draft.badge))
 const submitting = ref(false)
@@ -21,10 +108,9 @@ const composerError = ref('')
 const editingSlug = ref<string | null>(null)
 const composerRef = ref<HTMLElement | null>(null)
 
-// Imagem do post: upload próprio ou reaproveitamento do bucket, igual ao editor de livros.
-// O upload ainda não funciona; até lá os controles ficam escondidos do compositor.
-// O campo `draft.image` continua existindo para preservar imagens de posts antigos.
-const postImagesEnabled = false
+// Imagens do post: upload próprio ou reaproveitamento do bucket, igual ao
+// editor de livros. A lista vira carrossel na leitura quando tem 2+ imagens.
+const MAX_POST_IMAGES = 8
 
 interface PostImageAsset {
   filename: string
@@ -36,21 +122,45 @@ const imageBucketOpen = ref(false)
 const bucketLoading = ref(false)
 const uploadingImage = ref(false)
 const imageError = ref('')
+const imageUrlDraft = ref('')
+
+function addDraftImage(url: string) {
+  if (!url || draft.images.includes(url)) return
+  if (draft.images.length >= MAX_POST_IMAGES) {
+    imageError.value = `Envie no máximo ${MAX_POST_IMAGES} imagens por post.`
+    return
+  }
+  draft.images.push(url)
+}
+
+function removeDraftImage(index: number) {
+  draft.images.splice(index, 1)
+}
+
+function addImageByUrl() {
+  const url = imageUrlDraft.value.trim()
+  if (!url) return
+  imageError.value = ''
+  addDraftImage(url)
+  imageUrlDraft.value = ''
+}
 
 async function uploadImage(event: Event) {
   const input = event.target
-  if (!(input instanceof HTMLInputElement) || !input.files?.[0]) return
+  if (!(input instanceof HTMLInputElement) || !input.files?.length) return
 
   uploadingImage.value = true
   imageError.value = ''
   try {
-    const formData = new FormData()
-    formData.append('image', input.files[0])
-    const response = await $fetch<{ image: string }>('/api/posts/image', {
-      method: 'POST',
-      body: formData,
-    })
-    draft.image = response.image
+    for (const file of Array.from(input.files)) {
+      const formData = new FormData()
+      formData.append('image', file)
+      const response = await $fetch<{ image: string }>('/api/posts/image', {
+        method: 'POST',
+        body: formData,
+      })
+      addDraftImage(response.image)
+    }
     if (imageBucketOpen.value) await loadImageBucket()
   }
   catch (error) {
@@ -81,8 +191,12 @@ async function toggleImageBucket() {
   if (imageBucketOpen.value) await loadImageBucket()
 }
 
-function selectPostImage(image: PostImageAsset) {
-  draft.image = image.url
+// No bucket, clicar alterna a imagem na lista (dá para montar o carrossel).
+function togglePostImage(image: PostImageAsset) {
+  imageError.value = ''
+  const index = draft.images.indexOf(image.url)
+  if (index >= 0) removeDraftImage(index)
+  else addDraftImage(image.url)
 }
 
 const canSubmit = computed(() =>
@@ -92,7 +206,16 @@ const canSubmit = computed(() =>
 )
 
 function resetDraft() {
-  Object.assign(draft, { title: '', description: '', content: '', badge: '', image: '' })
+  Object.assign(draft, {
+    title: '',
+    description: '',
+    content: '',
+    badge: '',
+    type: '',
+    bookSlug: '',
+    images: [],
+  })
+  imageUrlDraft.value = ''
   editingSlug.value = null
   composerError.value = ''
 }
@@ -108,7 +231,9 @@ async function submitPost() {
     description: draft.description.trim(),
     content: draft.content.trim(),
     badge: draft.badge.trim() || undefined,
-    image: draft.image.trim() || undefined,
+    images: draft.images,
+    type: draft.type.trim() || undefined,
+    bookSlug: draft.bookSlug.trim() || undefined,
   }
 
   try {
@@ -119,7 +244,7 @@ async function submitPost() {
       await $fetch('/api/posts', { method: 'POST', body })
     }
     resetDraft()
-    await refreshNuxtData('blog-posts')
+    await refreshAllPosts()
   }
   catch (error) {
     composerError.value = getErrorMessage(error, editing
@@ -131,13 +256,26 @@ async function submitPost() {
   }
 }
 
-function startEditing(post: { slug: string, title: string, description: string, content: string | null, badge: string | null, image: string | null }) {
+function startEditing(post: {
+  slug: string
+  title: string
+  description: string
+  content: string | null
+  badge: string | null
+  image: string | null
+  images?: string[]
+  type?: string
+  bookSlug?: string | null
+}) {
+  const images = post.images?.length ? [...post.images] : post.image ? [post.image] : []
   Object.assign(draft, {
     title: post.title,
     description: post.description,
     content: post.content ?? '',
     badge: post.badge ?? '',
-    image: post.image ?? '',
+    type: post.type ?? '',
+    bookSlug: post.bookSlug ?? '',
+    images,
   })
   editingSlug.value = post.slug
   composerError.value = ''
@@ -146,6 +284,7 @@ function startEditing(post: { slug: string, title: string, description: string, 
 
 function startEditingBySlug(slug: string) {
   const found = posts.value?.find(post => post.slug === slug)
+    ?? allPosts.value?.find(post => post.slug === slug)
   if (found) startEditing(found)
 }
 
@@ -154,7 +293,7 @@ async function deletePost(slug: string) {
   try {
     await $fetch(`/api/posts/${slug}`, { method: 'DELETE' })
     if (editingSlug.value === slug) resetDraft()
-    await refreshNuxtData('blog-posts')
+    await refreshAllPosts()
   }
   catch (error) {
     composerError.value = getErrorMessage(error, 'Não foi possível apagar o post.')
@@ -162,25 +301,62 @@ async function deletePost(slug: string) {
 }
 
 // Permite editar a partir de /blog?editar=slug: o compositor abre preenchido
-// com o post e o parâmetro é limpo da URL.
-const route = useRoute()
-const router = useRouter()
-
+// com o post e o parâmetro é limpo da URL (os filtros permanecem).
 async function consumeEditQuery() {
   const target = route.query.editar
   if (typeof target !== 'string' || !isAdmin.value) return
 
   startEditingBySlug(target)
-  await router.replace({ query: {} })
+  const query = { ...route.query }
+  delete query.editar
+  await router.replace({ query })
 }
 
 onMounted(consumeEditQuery)
 watch(() => route.query.editar, consumeEditQuery)
 
-const formatDate = (value: string) =>
-  new Date(value).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' })
-const render = (content: string | null, fallback?: string) =>
-  marked.parse(content || fallback || '', { async: false })
+// Links de conteúdo extra de livro chegam com #post-<slug>: rola até o post
+// depois que o feed filtrado renderizou.
+onMounted(async () => {
+  await nextTick()
+  const hash = route.hash
+  if (!hash.startsWith('#post-')) return
+  document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+})
+
+// `images` é a fonte principal; posts antigos só têm `image`.
+function postImages(post: { image: string | null, images?: string[] }) {
+  const images = post.images?.filter(Boolean) ?? []
+  if (images.length) return images
+  return post.image ? [post.image] : []
+}
+
+const bookTitleBySlug = computed(() => {
+  const map = new Map<string, string>()
+  for (const book of books.value ?? []) map.set(book.slug, book.title)
+  return map
+})
+
+function postTypeTag(post: { type?: string, bookSlug?: string | null }) {
+  if (!post.type || post.type === DEFAULT_POST_TYPE) return ''
+  const label = postTypeLabel(post.type)
+  if (post.type === BOOK_EXTRA_POST_TYPE && post.bookSlug) {
+    const bookTitle = bookTitleBySlug.value.get(post.bookSlug)
+    return bookTitle ? `${label} · ${bookTitle}` : label
+  }
+  return label
+}
+
+// Trecho do post exibido no feed; o texto completo fica em /blog/<slug>.
+const excerpts = computed(() => {
+  const map = new Map<string, PostExcerpt>()
+  for (const post of posts.value ?? []) map.set(post.slug, buildExcerpt(post.content, post.description))
+  return map
+})
+
+function excerptOf(post: { slug: string, content: string | null, description: string | null }): PostExcerpt {
+  return excerpts.value.get(post.slug) ?? buildExcerpt(post.content, post.description)
+}
 
 const blogUrl = absoluteUrl('/blog')
 
@@ -213,6 +389,42 @@ useHead({
 
     <BlogBookCarousel />
 
+    <!-- Filtros do topo: tipo do post e, para conteúdo extra, o livro -->
+    <nav class="blog-filters" aria-label="Filtrar posts">
+      <div class="blog-filters__types">
+        <button
+          type="button"
+          class="blog-filters__chip"
+          :class="{ 'blog-filters__chip--active': !filterType }"
+          :aria-pressed="!filterType"
+          @click="filterType = ''; filterBookSlug = ''"
+        >
+          Todos
+        </button>
+        <button
+          v-for="option in typeOptions"
+          :key="option.value"
+          type="button"
+          class="blog-filters__chip"
+          :class="{ 'blog-filters__chip--active': filterType === option.value }"
+          :aria-pressed="filterType === option.value"
+          @click="selectType(option.value)"
+        >
+          {{ option.label }}
+        </button>
+      </div>
+
+      <label v-if="showBookFilter" class="blog-filters__book">
+        <span>Livro</span>
+        <select v-model="filterBookSlug">
+          <option value="">Todos os livros</option>
+          <option v-for="book in bookOptions" :key="book.value" :value="book.value">
+            {{ book.label }}
+          </option>
+        </select>
+      </label>
+    </nav>
+
     <div id="postagens" class="blog-posts">
       <section v-if="isAdmin" ref="composerRef" class="composer" aria-label="Novo post">
         <h2 class="composer__title">
@@ -231,18 +443,58 @@ useHead({
           <span v-for="badge in draftBadges" :key="badge" class="feed__badge">{{ badge }}</span>
         </p>
 
-        <div v-if="postImagesEnabled" class="composer__image">
-          <UInput
-            v-model="draft.image"
-            placeholder="URL da imagem (opcional)"
-            class="composer__field"
-          />
+        <div class="composer__meta">
+          <label class="composer__meta-field">
+            <span>Tipo</span>
+            <input
+              v-model="draft.type"
+              list="composer-post-types"
+              placeholder="post, conteudo-extra-de-livro…"
+            >
+            <datalist id="composer-post-types">
+              <option value="post" />
+              <option :value="BOOK_EXTRA_POST_TYPE" />
+              <option v-for="option in typeOptions" :key="option.value" :value="option.value">
+                {{ option.label }}
+              </option>
+            </datalist>
+          </label>
+
+          <label class="composer__meta-field">
+            <span>Livro (opcional)</span>
+            <select v-model="draft.bookSlug">
+              <option value="">Nenhum</option>
+              <option v-for="book in bookOptions" :key="book.value" :value="book.value">
+                {{ book.label }}
+              </option>
+            </select>
+          </label>
+        </div>
+
+        <div class="composer__image">
+          <div class="composer__image-head">
+            <span>Imagens do post ({{ draft.images.length }}/{{ MAX_POST_IMAGES }})</span>
+            <span class="composer__image-hint">Duas ou mais viram carrossel no feed.</span>
+          </div>
+
+          <div class="composer__image-add">
+            <UInput
+              v-model="imageUrlDraft"
+              placeholder="URL da imagem"
+              class="composer__field"
+              @keyup.enter="addImageByUrl"
+            />
+            <UButton color="neutral" variant="outline" size="sm" @click="addImageByUrl">
+              Adicionar
+            </UButton>
+          </div>
 
           <label class="composer__image-upload">
-            <span>Imagem do post (JPEG, PNG ou WebP, até 5 MB)</span>
+            <span>Enviar imagem (JPEG, PNG ou WebP, até 5 MB)</span>
             <input
               type="file"
               accept="image/jpeg,image/png,image/webp"
+              multiple
               :disabled="uploadingImage"
               @change="uploadImage"
             >
@@ -260,15 +512,21 @@ useHead({
             {{ imageBucketOpen ? 'Fechar bucket de imagens' : 'Escolher imagem do bucket' }}
           </UButton>
 
-          <div v-if="draft.image" class="composer__image-preview">
-            <img :src="draft.image" alt="Prévia da imagem selecionada">
-            <div class="composer__image-preview-info">
-              <code>{{ draft.image }}</code>
-              <UButton color="neutral" variant="ghost" size="xs" @click="draft.image = ''">
-                Remover
-              </UButton>
-            </div>
-          </div>
+          <ul v-if="draft.images.length" class="composer__image-list">
+            <li
+              v-for="(image, index) in draft.images"
+              :key="image"
+              class="composer__image-preview"
+            >
+              <img :src="image" :alt="`Imagem ${index + 1} do post`">
+              <div class="composer__image-preview-info">
+                <code>{{ image }}</code>
+                <UButton color="neutral" variant="ghost" size="xs" @click="removeDraftImage(index)">
+                  Remover
+                </UButton>
+              </div>
+            </li>
+          </ul>
 
           <p v-if="uploadingImage" class="composer__image-status" role="status">
             Enviando imagem…
@@ -292,10 +550,10 @@ useHead({
                 :key="image.filename"
                 type="button"
                 class="composer__image-option"
-                :class="{ 'composer__image-option--active': draft.image === image.url }"
+                :class="{ 'composer__image-option--active': draft.images.includes(image.url) }"
                 :aria-label="`Selecionar ${image.filename}`"
-                :aria-pressed="draft.image === image.url"
-                @click="selectPostImage(image)"
+                :aria-pressed="draft.images.includes(image.url)"
+                @click="togglePostImage(image)"
               >
                 <img :src="image.url" :alt="image.filename" loading="lazy">
                 <span>{{ image.filename }}</span>
@@ -304,7 +562,7 @@ useHead({
           </section>
         </div>
 
-        <p v-if="postImagesEnabled && imageError" class="composer__error">
+        <p v-if="imageError" class="composer__error">
           {{ imageError }}
         </p>
 
@@ -340,15 +598,25 @@ useHead({
       </div>
 
       <p v-else-if="!posts?.length" class="blog-page__empty">
-        Nenhum post publicado ainda.
+        {{ hasFilters ? 'Nenhum post com esses filtros.' : 'Nenhum post publicado ainda.' }}
       </p>
 
       <section v-else class="feed" aria-label="Lista de posts">
-        <article v-for="post in posts" :key="post.id" class="feed__post">
+        <article
+          v-for="post in posts"
+          :id="`post-${post.slug}`"
+          :key="post.id"
+          class="feed__post"
+        >
           <header class="feed__header">
             <div class="feed__heading">
-              <time class="feed__date" :datetime="post.publishedAt">{{ formatDate(post.publishedAt) }}</time>
-              <h2 class="feed__title">{{ post.title }}</h2>
+              <time class="feed__date" :datetime="post.publishedAt">{{ formatPostDate(post.publishedAt) }}</time>
+              <h2 class="feed__title">
+                <NuxtLink class="feed__title-link" :to="`/blog/${post.slug}`">
+                  {{ post.title }}
+                </NuxtLink>
+              </h2>
+              <span v-if="postTypeTag(post)" class="feed__type">{{ postTypeTag(post) }}</span>
             </div>
             <BlogPostMenu
               v-if="isAdmin"
@@ -362,18 +630,31 @@ useHead({
           <div class="feed__body">
             <p v-if="post.description?.trim()" class="feed__description">{{ post.description }}</p>
 
-            <!-- Conteúdo completo, sem limite de altura -->
-            <div class="feed__content" v-html="render(post.content, post.description)" />
+            <!-- Trecho do post: o texto completo fica em /blog/<slug>. -->
+            <div class="feed__content" v-html="excerptOf(post).html" />
 
+            <NuxtLink
+              v-if="excerptOf(post).truncated"
+              class="feed__more"
+              :to="`/blog/${post.slug}`"
+            >
+              Continuar lendo
+            </NuxtLink>
+
+            <BlogPostCarousel
+              v-if="postImages(post).length > 1"
+              :images="postImages(post)"
+              :alt="post.title"
+            />
             <NuxtImg
-              v-if="post.image"
+              v-else-if="postImages(post).length === 1"
               class="feed__image"
-              :src="post.image"
+              :src="postImages(post)[0]"
               :alt="post.title"
               loading="lazy"
             />
 
-            <div class="feed__signature">
+            <NuxtLink class="feed__signature" to="/sobre" aria-label="Sobre Dasha Cave">
               <span class="feed__author-name">— {{ post.author.name }}</span>
               <NuxtImg
                 class="feed__avatar"
@@ -383,7 +664,7 @@ useHead({
                 height="36"
                 loading="lazy"
               />
-            </div>
+            </NuxtLink>
           </div>
 
           <footer v-if="parseBadges(post.badge).length" class="feed__footer">
@@ -412,6 +693,76 @@ useHead({
 
 .blog-page__empty {
   color: rgb(255 255 255 / 70%);
+}
+
+/* Filtros do topo: tipo do post e livro vinculado. */
+.blog-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1.75rem;
+}
+
+.blog-filters__types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.blog-filters__chip {
+  padding: 0.35rem 0.8rem;
+  border: 1px solid rgb(255 255 255 / 14%);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 4%);
+  color: rgb(255 255 255 / 80%);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease, color 160ms ease;
+}
+
+.blog-filters__chip:hover {
+  border-color: rgb(0 255 170 / 45%);
+  color: #fff;
+}
+
+.blog-filters__chip:focus-visible {
+  outline: 2px solid #00ffaa;
+  outline-offset: 2px;
+}
+
+.blog-filters__chip--active {
+  border-color: #00ffaa;
+  background: rgb(0 255 170 / 14%);
+  color: #00ffaa;
+}
+
+.blog-filters__book {
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: rgb(255 255 255 / 60%);
+}
+
+.blog-filters__book select {
+  padding: 0.4rem 0.6rem;
+  border: 1px solid rgb(255 255 255 / 14%);
+  border-radius: 10px;
+  background: rgb(6 8 9 / 70%);
+  color: #fff;
+  font-size: 0.8rem;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.blog-filters__book select:focus-visible {
+  outline: 2px solid #00ffaa;
+  outline-offset: 2px;
 }
 
 .composer {
@@ -454,6 +805,69 @@ useHead({
   gap: 0.5rem;
 }
 
+.composer__meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 0.65rem;
+}
+
+.composer__meta-field {
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: rgb(255 255 255 / 60%);
+}
+
+.composer__meta-field input,
+.composer__meta-field select {
+  width: 100%;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid rgb(255 255 255 / 14%);
+  border-radius: 10px;
+  background: rgb(6 8 9 / 70%);
+  color: #fff;
+  font-size: 0.85rem;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.composer__meta-field input:focus-visible,
+.composer__meta-field select:focus-visible {
+  outline: 2px solid #00ffaa;
+  outline-offset: 2px;
+}
+
+.composer__image-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.4rem;
+  font-size: 0.78rem;
+  color: rgb(255 255 255 / 85%);
+}
+
+.composer__image-hint {
+  font-size: 0.7rem;
+  color: rgb(255 255 255 / 55%);
+}
+
+.composer__image-add {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.composer__image-list {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 .composer__image {
   display: grid;
   gap: 0.65rem;
@@ -484,13 +898,19 @@ useHead({
 
 .composer__image-preview {
   display: grid;
-  gap: 0.5rem;
+  grid-template-columns: 88px 1fr;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem;
+  border: 1px solid rgb(255 255 255 / 10%);
+  border-radius: 10px;
+  background: rgb(255 255 255 / 3%);
 }
 
 .composer__image-preview img {
   width: 100%;
-  max-height: 220px;
-  border-radius: 10px;
+  height: 64px;
+  border-radius: 8px;
   object-fit: cover;
 }
 
@@ -590,6 +1010,19 @@ useHead({
   justify-content: flex-end;
   gap: 0.6rem;
   text-align: right;
+  color: inherit;
+  text-decoration: none;
+  transition: opacity 160ms ease;
+}
+
+.feed__signature:hover {
+  opacity: 0.85;
+}
+
+.feed__signature:focus-visible {
+  outline: 2px solid #00ffaa;
+  outline-offset: 4px;
+  border-radius: 6px;
 }
 
 .feed__avatar {
@@ -610,6 +1043,17 @@ useHead({
   font-size: 0.8rem;
   color: rgb(255 255 255 / 60%);
   text-align: right;
+}
+
+.feed__type {
+  align-self: flex-start;
+  padding: 0.15rem 0.55rem;
+  border: 1px solid rgb(200 16 46 / 55%);
+  border-radius: 999px;
+  color: rgb(255 255 255 / 70%);
+  font-size: 0.6rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 /* Rodapé do post: badges fora do corpo. */
@@ -641,6 +1085,41 @@ useHead({
   font-size: 1.35rem;
   line-height: 1.3;
   text-align: center;
+}
+
+.feed__title-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.feed__title-link:hover {
+  color: #00ffaa;
+}
+
+.feed__title-link:focus-visible {
+  outline: 2px solid #00ffaa;
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+
+/* Chamada para a página do post, exibida só quando o feed corta o texto. */
+.feed__more {
+  display: inline-block;
+  margin-top: 0.25rem;
+  color: #00ffaa;
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.feed__more:hover {
+  text-decoration: underline;
+}
+
+.feed__more:focus-visible {
+  outline: 2px solid #00ffaa;
+  outline-offset: 4px;
+  border-radius: 6px;
 }
 
 .feed__description {

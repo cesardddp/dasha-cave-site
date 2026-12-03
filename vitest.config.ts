@@ -9,6 +9,10 @@ export default defineVitestProject({
     environmentOptions: {
       nuxt: {
         mock: { intersectionObserver: true },
+        // O @nuxt/test-utils desliga o SSR, e o nuxt-og-image aborta o setup
+        // nesse caso. Desligamos o módulo nos testes: os auto-imports
+        // continuam registrados (como no-ops), sem emitir meta og:image.
+        overrides: { ogImage: { enabled: false } },
       },
     },
   },

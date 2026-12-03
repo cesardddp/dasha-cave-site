@@ -39,7 +39,37 @@ export default defineNuxtConfig({
       siteUrl: '',
     },
   },
-  modules: ['@nuxt/ui', '@nuxt/fonts', '@nuxt/image', '@nuxt/icon', 'nuxt-auth-utils'],
+  modules: ['@nuxt/ui', '@nuxt/fonts', '@nuxt/image', '@nuxt/icon', 'nuxt-auth-utils', 'nuxt-og-image'],
+  site: {
+    url: 'https://dashacave.com.br',
+    name: 'Dasha Cave',
+    multiTenancy: [
+      {
+        hosts: ['test.dashacave.com.br'],
+        config: {
+          url: 'https://test.dashacave.com.br',
+        },
+      },
+    ],
+  },
+  // Fontes usadas pelo card de compartilhamento. `global: true` injeta o
+  // @font-face no <head> e garante que o nuxt-og-image consiga baixar o arquivo.
+  fonts: {
+    families: [
+      { name: 'UnifrakturMaguntia', provider: 'google', global: true },
+      { name: 'Courier Prime', provider: 'google', weights: [400, 700], global: true },
+    ],
+  },
+  ogImage: {
+    // O padrão do módulo é 1200x600 PNG; redes sociais pedem 1200x630.
+    defaults: {
+      width: 1200,
+      height: 630,
+      extension: 'jpg',
+    },
+    // Copia os arquivos de fonte para o bundle: a imagem Docker não tem fontes.
+    bundleFonts: true,
+  },
   routeRules: {
     // 301 permanente: o endereço antigo da home agora é o blog.
     '/': { redirect: { to: '/blog', statusCode: 301 } },

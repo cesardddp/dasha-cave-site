@@ -18,6 +18,7 @@ export default defineEventHandler((event) => {
   const paths = [
     '/blog',
     '/livros',
+    '/sobre',
     ...listBooks().map(book => `/livros/${encodeURIComponent(book.slug)}`),
   ]
 

@@ -15,10 +15,17 @@ export default defineNuxtConfig({
         { name: 'author', content: 'Dasha Cave' },
         { property: 'og:type', content: 'website' },
         { property: 'og:site_name', content: 'Dasha Cave' },
-        { name: 'twitter:card', content: 'summary_large_image' }
+        { name: 'twitter:card', content: 'summary_large_image' },
+        { name: 'theme-color', content: '#0f9959' },
+        { name: 'msapplication-TileColor', content: '#0f9959' },
+        { name: 'apple-mobile-web-app-title', content: 'Dasha Cave' },
       ],
       link: [
-        { rel: 'icon', type: 'image/png', href: '/favicon.ico', sizes: '96x96' },
+        { rel: 'icon', type: 'image/png', href: '/favicon-32x32.png', sizes: '32x32' },
+        { rel: 'icon', type: 'image/png', href: '/favicon-16x16.png', sizes: '16x16' },
+        { rel: 'shortcut icon', href: '/favicon.ico' },
+        { rel: 'apple-touch-icon', href: '/apple-touch-icon.png', sizes: '180x180' },
+        { rel: 'manifest', href: '/site.webmanifest' },
       ]
     },
   },

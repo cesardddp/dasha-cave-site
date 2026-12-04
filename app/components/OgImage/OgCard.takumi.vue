@@ -5,6 +5,12 @@
  * Reproduz o bloco de identidade da /blog: avatar redondo à esquerda e, à
  * direita, o título em UnifrakturMaguntia com o subtítulo em Courier Prime.
  * Renderizado pelo Takumi (ver `nuxt.config.ts` → `ogImage`).
+ *
+ * O fundo é o mesmo do site: `#05080a` coberto pela neblina. Em
+ * `SiteAtmosphere.vue` a neblina é escolhida por proporção de tela; 1200x630
+ * (1,9:1) cai na faixa de `neblina-wide.webp`, então é essa a variante aqui.
+ * Esticada com `100% 100%` pelo mesmo motivo de lá: a imagem é assada numa
+ * proporção e distorce se for recortada com `cover`.
  */
 withDefaults(
   defineProps<{
@@ -28,19 +34,24 @@ withDefaults(
     :style="{
       padding: '64px 80px',
       color: '#ffffff',
-      backgroundImage: 'linear-gradient(180deg, #0f9959 0%, #2b8a5d 32%, #1c4f35 55%, #0b1416 78%, #05080a 100%)',
+      backgroundColor: '#05080a',
     }"
   >
-    <!-- Halo claro no alto, para o verde não ficar chapado. -->
-    <div
-      class="absolute top-0 left-0 right-0 bottom-0"
-      :style="{ backgroundImage: 'radial-gradient(at 15% 0%, rgba(255, 255, 255, 0.22), transparent 60%)' }"
-    />
-    <!-- Escurece o rodapé, como o gradiente da página. -->
-    <div
-      class="absolute top-0 left-0 right-0 bottom-0"
-      :style="{ backgroundImage: 'radial-gradient(at 85% 110%, rgba(5, 8, 10, 0.85), transparent 65%)' }"
-    />
+    <!-- Mesmo fundo do site: a neblina por cima do preto sólido. -->
+    <img
+      src="/imagens/neblina-wide.webp"
+      alt=""
+      width="1200"
+      height="630"
+      :style="{
+        position: 'absolute',
+        top: '0px',
+        left: '0px',
+        width: '100%',
+        height: '100%',
+        objectFit: 'fill',
+      }"
+    >
 
     <div class="relative flex items-center" :style="{ gap: '52px', width: '100%' }">
       <img

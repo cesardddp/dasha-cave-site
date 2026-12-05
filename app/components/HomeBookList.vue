@@ -515,7 +515,7 @@ function extraPostLink(extra: BookExtra, bookSlug: string) {
                     </p>
 
                     <section
-                      v-if="book.extras.length"
+                      v-if="book.extras?.length"
                       class="home-page__carousel-extras"
                       aria-labelledby="carousel-extras-title"
                     >
@@ -524,7 +524,7 @@ function extraPostLink(extra: BookExtra, bookSlug: string) {
                       </h3>
                       <ul class="home-page__carousel-extras-list">
                         <li
-                          v-for="(extra, extraIndex) in book.extras"
+                          v-for="(extra, extraIndex) in book.extras ?? []"
                           :key="`${extra.kind}-${extraIndex}`"
                         >
                           <NuxtLink

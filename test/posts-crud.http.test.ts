@@ -284,3 +284,178 @@ describe('edição e exclusão de post: administrador', () => {
     expect((await api(`/api/posts/${slug}`, { method: 'DELETE', cookie: adminCookie })).status).toBe(404)
   })
 })
+
+describe('tipo, livro relacionado e galeria de imagens', () => {
+  let adminCookie = ''
+
+  it('prepara um administrador', async () => {
+    const adminId = await createAccount('Carla Curadora', 'carla.crud@dashacave.com.br')
+    promote(adminId)
+    const session = await api('/api/auth/login', {
+      method: 'POST',
+      body: { email: 'carla.crud@dashacave.com.br', password: PASSWORD },
+    })
+    expect(session.status).toBe(200)
+    adminCookie = session.cookie
+    expect(adminCookie).toBeTruthy()
+  })
+
+  it('guarda a galeria e espelha a primeira imagem no campo legado', async () => {
+    const created = await api<{ slug: string, image: string | null, images: string[] }>('/api/posts', {
+      method: 'POST',
+      body: {
+        title: 'Post com galeria',
+        description: 'Três imagens',
+        content: '# Galeria',
+        image: null,
+        images: ['/api/posts/images/um.webp', '/api/posts/images/dois.webp'],
+        badge: '',
+      },
+      cookie: adminCookie,
+    })
+    expect(created.status).toBe(201)
+    expect(created.data.images).toEqual([
+      '/api/posts/images/um.webp',
+      '/api/posts/images/dois.webp',
+    ])
+    expect(created.data.image).toBe('/api/posts/images/um.webp')
+
+    const fetched = await api<{ image: string | null, images: string[] }>(`/api/posts/${created.data.slug}`)
+    expect(fetched.data.images).toHaveLength(2)
+    expect(fetched.data.image).toBe('/api/posts/images/um.webp')
+
+    expect((await api(`/api/posts/${created.data.slug}`, { method: 'DELETE', cookie: adminCookie })).status).toBe(200)
+  })
+
+  it('aceita o campo legado image e o promove a galeria', async () => {
+    const created = await api<{ slug: string, images: string[] }>('/api/posts', {
+      method: 'POST',
+      body: {
+        title: 'Post de imagem única',
+        description: '',
+        content: '# Uma imagem',
+        image: '/api/posts/images/unica.webp',
+        badge: '',
+      },
+      cookie: adminCookie,
+    })
+    expect(created.status).toBe(201)
+    expect(created.data.images).toEqual(['/api/posts/images/unica.webp'])
+
+    expect((await api(`/api/posts/${created.data.slug}`, { method: 'DELETE', cookie: adminCookie })).status).toBe(200)
+  })
+
+  it('guarda a posição da imagem e usa "below" como padrão', async () => {
+    const acima = await api<{ slug: string, imagePosition: string }>('/api/posts', {
+      method: 'POST',
+      body: {
+        title: 'Post com imagem acima',
+        description: '',
+        content: '# Acima',
+        imagePosition: 'above',
+        badge: '',
+      },
+      cookie: adminCookie,
+    })
+    expect(acima.status).toBe(201)
+    expect(acima.data.imagePosition).toBe('above')
+
+    const padrao = await api<{ slug: string, imagePosition: string }>('/api/posts', {
+      method: 'POST',
+      body: {
+        title: 'Post sem posição de imagem',
+        description: '',
+        content: '# Padrão',
+        badge: '',
+      },
+      cookie: adminCookie,
+    })
+    expect(padrao.status).toBe(201)
+    expect(padrao.data.imagePosition).toBe('below')
+
+    const invalida = await api<{ slug: string, imagePosition: string }>('/api/posts', {
+      method: 'POST',
+      body: {
+        title: 'Post com posição inválida',
+        description: '',
+        content: '# Inválida',
+        imagePosition: 'do-lado',
+        badge: '',
+      },
+      cookie: adminCookie,
+    })
+    expect(invalida.status).toBe(201)
+    expect(invalida.data.imagePosition).toBe('below')
+
+    for (const slug of [acima.data.slug, padrao.data.slug, invalida.data.slug]) {
+      expect((await api(`/api/posts/${slug}`, { method: 'DELETE', cookie: adminCookie })).status).toBe(200)
+    }
+  })
+
+  it('normaliza tipo e livro relacionado e usa "post" como padrão', async () => {
+    const extra = await api<{ slug: string, type: string, bookSlug: string | null }>('/api/posts', {
+      method: 'POST',
+      body: {
+        title: 'Extra do Trick Me',
+        description: 'Conteúdo extra',
+        content: '# Extra',
+        badge: '',
+        type: 'Conteúdo Extra de Livro',
+        bookSlug: 'Trick Me',
+      },
+      cookie: adminCookie,
+    })
+    expect(extra.status).toBe(201)
+    expect(extra.data.type).toBe('conteudo-extra-de-livro')
+    expect(extra.data.bookSlug).toBe('trick-me')
+
+    const plain = await api<{ slug: string, type: string, bookSlug: string | null }>('/api/posts', {
+      method: 'POST',
+      body: { title: 'Post comum', description: '', content: '# Comum', badge: '', type: '   ' },
+      cookie: adminCookie,
+    })
+    expect(plain.status).toBe(201)
+    expect(plain.data.type).toBe('post')
+    expect(plain.data.bookSlug).toBeNull()
+
+    expect((await api(`/api/posts/${extra.data.slug}`, { method: 'DELETE', cookie: adminCookie })).status).toBe(200)
+    expect((await api(`/api/posts/${plain.data.slug}`, { method: 'DELETE', cookie: adminCookie })).status).toBe(200)
+  })
+
+  it('filtra a listagem por tipo e por livro', async () => {
+    const extra = await api<{ slug: string }>('/api/posts', {
+      method: 'POST',
+      body: {
+        title: 'Extra filtrável',
+        description: '',
+        content: '# Filtro',
+        badge: '',
+        type: 'conteudo-extra-de-livro',
+        bookSlug: 'la-calamita',
+      },
+      cookie: adminCookie,
+    })
+    expect(extra.status).toBe(201)
+
+    const graphql = async (query: string) => {
+      const response = await fetch('/api/graphql', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ query }),
+      })
+      return await response.json() as { data?: any, errors?: unknown[] }
+    }
+
+    const byType = await graphql('{ posts(type: "conteudo-extra-de-livro") { slug type } }')
+    expect(byType.errors).toBeUndefined()
+    expect(byType.data.posts.length).toBeGreaterThan(0)
+    for (const post of byType.data.posts) expect(post.type).toBe('conteudo-extra-de-livro')
+
+    const byBook = await graphql('{ posts(bookSlug: "la-calamita") { slug bookSlug } }')
+    expect(byBook.errors).toBeUndefined()
+    expect(byBook.data.posts.map((post: { slug: string }) => post.slug)).toContain(extra.data.slug)
+    for (const post of byBook.data.posts) expect(post.bookSlug).toBe('la-calamita')
+
+    expect((await api(`/api/posts/${extra.data.slug}`, { method: 'DELETE', cookie: adminCookie })).status).toBe(200)
+  })
+})

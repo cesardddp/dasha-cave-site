@@ -15,14 +15,22 @@ export const typeDefs = /* GraphQL */ `
     description: String!
     content: String
     image: String
+    images: [String!]!
     badge: String
+    type: String!
+    bookSlug: String
+    imagePosition: String!
     publishedAt: String!
     author: Author!
   }
 
   type Query {
-    """Posts ordenados por data de publicação (mais recente primeiro)."""
-    posts: [Post!]!
+    """
+    Posts ordenados por data de publicação (mais recente primeiro).
+    Os argumentos type e bookSlug filtram, respectivamente, pelo tipo do post
+    e pelo livro relacionado (conteúdo extra de livro).
+    """
+    posts(type: String, bookSlug: String): [Post!]!
     """Um único post pelo slug; null se não existir."""
     postBySlug(slug: String!): Post
   }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { Book } from '#shared/types/book'
+import { bookExtraPostLink } from '~~/shared/utils/post-types'
 
 const route = useRoute()
 const router = useRouter()
@@ -116,6 +117,40 @@ function handlePageClick(event: MouseEvent) {
         </div>
 
         <p v-if="book.ageRating" class="book-page__age-rating">{{ book.ageRating }}</p>
+
+        <!-- Conteúdos extras: um post do blog ou um link externo. -->
+        <section v-if="book.extras?.length" class="book-page__extras" aria-labelledby="book-extras-title">
+          <h2 id="book-extras-title" class="book-page__extras-title">Conteúdos extras</h2>
+          <ul class="book-page__extras-list">
+            <li v-for="(extra, index) in book.extras" :key="`${extra.kind}-${index}`">
+              <NuxtLink
+                v-if="extra.kind === 'post' && extra.postSlug"
+                class="book-page__extra"
+                :to="bookExtraPostLink(extra.postSlug, book.slug)"
+              >
+                <span class="book-page__extra-kind">Post do blog</span>
+                <span class="book-page__extra-title">{{ extra.title }}</span>
+                <span v-if="extra.description" class="book-page__extra-description">{{ extra.description }}</span>
+              </NuxtLink>
+              <a
+                v-else-if="extra.kind === 'link' && extra.url"
+                class="book-page__extra"
+                :href="extra.url"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <span class="book-page__extra-kind">Link externo</span>
+                <span class="book-page__extra-title">{{ extra.title }}</span>
+                <span v-if="extra.description" class="book-page__extra-description">{{ extra.description }}</span>
+              </a>
+              <div v-else class="book-page__extra">
+                <span class="book-page__extra-kind">Conteúdo extra</span>
+                <span class="book-page__extra-title">{{ extra.title }}</span>
+                <span v-if="extra.description" class="book-page__extra-description">{{ extra.description }}</span>
+              </div>
+            </li>
+          </ul>
+        </section>
 
         <NuxtLink class="book-page__amazon" :to="book.amazonUrl" target="_blank" rel="noopener noreferrer">
           Ver na Amazon
@@ -290,6 +325,64 @@ function handlePageClick(event: MouseEvent) {
   border-left: 3px solid var(--book-accent);
   background: color-mix(in srgb, var(--book-accent) 20%, transparent);
   font-weight: 800;
+}
+
+/* Conteúdos extras do livro: posts do blog ou links externos. */
+.book-page__extras {
+  margin: 0 0 1.5rem;
+}
+
+.book-page__extras-title {
+  margin: 0 0 0.75rem;
+  font-size: 1.1rem;
+}
+
+.book-page__extras-list {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.book-page__extra {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid color-mix(in srgb, var(--book-accent) 55%, #fff);
+  border-radius: 0.75rem;
+  background: rgb(255 255 255 / 4%);
+  color: #fff;
+  text-decoration: none;
+  transition: border-color 160ms ease, background 160ms ease;
+}
+
+a.book-page__extra:hover {
+  border-color: var(--book-accent);
+  background: color-mix(in srgb, var(--book-accent) 18%, transparent);
+}
+
+a.book-page__extra:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+
+.book-page__extra-kind {
+  color: #00ffaa;
+  font-size: 0.65rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.book-page__extra-title {
+  font-weight: 800;
+}
+
+.book-page__extra-description {
+  color: rgb(255 255 255 / 75%);
+  font-size: 0.85rem;
+  line-height: 1.5;
 }
 
 .book-page__amazon {

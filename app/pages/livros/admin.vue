@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import type { Book } from '#shared/types/book'
+import type { Book, BookExtra } from '#shared/types/book'
 
 definePageMeta({
   middleware: 'admin',
@@ -14,6 +14,11 @@ interface AmazonBookImportResult {
 interface BookImageAsset {
   filename: string
   url: string
+}
+
+interface PostOption {
+  slug: string
+  title: string
 }
 
 useSeoMeta({
@@ -33,12 +38,14 @@ function emptyBook(): Book {
     synopsis: [],
     ageRating: '',
     details: [],
+    extras: [],
     accent: '#1a8173',
     secondaryAccent: '#00626f',
   }
 }
 
 const books = ref<Book[]>([])
+const posts = ref<PostOption[]>([])
 const draft = ref<Book>(emptyBook())
 const originalSlug = ref('')
 const amazonUrlToImport = ref('')
@@ -74,13 +81,39 @@ function showError(cause: unknown) {
   errorMessage.value = getErrorMessage(cause, 'Não foi possível concluir a operação.')
 }
 
+function addExtra() {
+  draft.value.extras.push({
+    kind: 'post',
+    title: '',
+    description: '',
+    postSlug: null,
+    url: null,
+  })
+}
+
+function removeExtra(index: number) {
+  draft.value.extras.splice(index, 1)
+}
+
+function setExtraKind(extra: BookExtra, kind: BookExtra['kind']) {
+  extra.kind = kind
+  if (kind === 'post')
+    extra.url = null
+  else
+    extra.postSlug = null
+}
+
+async function loadPosts() {
+  posts.value = await $fetch<PostOption[]>('/api/posts')
+}
+
 async function loadBooks() {
   books.value = await $fetch<Book[]>('/api/books')
 }
 
 onMounted(async () => {
   try {
-    await loadBooks()
+    await Promise.all([loadBooks(), loadPosts()])
   }
   catch (cause) {
     showError(cause)
@@ -100,6 +133,7 @@ function editBook(book: Book) {
     themes: [...book.themes],
     synopsis: [...book.synopsis],
     details: [...book.details],
+    extras: (book.extras ?? []).map(extra => ({ ...extra })),
   }
   originalSlug.value = book.slug
   errorMessage.value = ''
@@ -117,7 +151,7 @@ async function importFromAmazon() {
     })
     const imported = result.book
     const existing = books.value.find(book => book.slug === imported.slug)
-    draft.value = imported
+    draft.value = { ...imported, extras: imported.extras ?? [] }
     originalSlug.value = existing?.slug ?? ''
     notice.value = [
       'Dados importados. Revise os campos e salve para publicar.',
@@ -447,6 +481,71 @@ async function deleteBook() {
           <textarea v-model="detailsText" rows="4" />
         </label>
 
+        <section class="book-editor__extras" aria-labelledby="book-extras-editor-title">
+          <div class="book-editor__extras-heading">
+            <h3 id="book-extras-editor-title">Conteúdos extras</h3>
+            <button type="button" @click="addExtra">
+              + Adicionar
+            </button>
+          </div>
+          <p class="book-editor__extras-hint">
+            Cada extra pode apontar para um post do blog ou para um link externo.
+          </p>
+
+          <p v-if="!draft.extras.length" class="book-editor__extras-empty">
+            Nenhum conteúdo extra cadastrado.
+          </p>
+
+          <div
+            v-for="(extra, index) in draft.extras"
+            :key="index"
+            class="book-editor__extra"
+          >
+            <div class="book-editor__extra-head">
+              <strong>Extra {{ index + 1 }}</strong>
+              <button type="button" class="book-editor__extra-remove" @click="removeExtra(index)">
+                Remover
+              </button>
+            </div>
+
+            <label>
+              Tipo
+              <select
+                :value="extra.kind"
+                @change="setExtraKind(extra, ($event.target as HTMLSelectElement).value as BookExtra['kind'])"
+              >
+                <option value="post">Post do blog</option>
+                <option value="link">Link externo</option>
+              </select>
+            </label>
+
+            <label>
+              Título
+              <input v-model="extra.title" maxlength="180" required>
+            </label>
+
+            <label>
+              Descrição (opcional)
+              <input v-model="extra.description" maxlength="600">
+            </label>
+
+            <label v-if="extra.kind === 'post'">
+              Post do blog
+              <select v-model="extra.postSlug">
+                <option :value="null">Selecione um post</option>
+                <option v-for="post in posts" :key="post.slug" :value="post.slug">
+                  {{ post.title }}
+                </option>
+              </select>
+            </label>
+
+            <label v-else>
+              URL do link
+              <input v-model="extra.url" type="url" maxlength="2048" placeholder="https://...">
+            </label>
+          </div>
+        </section>
+
         <div class="book-editor__actions">
           <button type="submit" :disabled="loading">
             {{ loading ? 'Salvando…' : 'Salvar livro' }}
@@ -726,6 +825,7 @@ async function deleteBook() {
 }
 
 .book-editor input:not([type="file"]):not([type="color"]),
+.book-editor select,
 .book-editor textarea {
   box-sizing: border-box;
   width: 100%;
@@ -777,9 +877,64 @@ async function deleteBook() {
 
 .book-editor button:focus-visible,
 .book-editor input:focus-visible,
+.book-editor select:focus-visible,
 .book-editor textarea:focus-visible {
   outline: 3px solid #fff;
   outline-offset: 2px;
+}
+
+.book-editor__extras {
+  display: grid;
+  padding: 1rem;
+  border: 1px solid rgb(112 230 218 / 25%);
+  border-radius: 0.75rem;
+  background: rgb(0 0 0 / 20%);
+  gap: 0.75rem;
+}
+
+.book-editor__extras-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.book-editor__extras-heading h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.book-editor__extras-hint,
+.book-editor__extras-empty {
+  margin: 0;
+  color: rgb(255 255 255 / 65%);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.book-editor__extra {
+  display: grid;
+  padding: 0.85rem;
+  border: 1px solid rgb(255 255 255 / 16%);
+  border-radius: 0.65rem;
+  background: rgb(255 255 255 / 4%);
+  gap: 0.65rem;
+}
+
+.book-editor__extra-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.book-editor .book-editor__extra-remove {
+  min-height: 32px;
+  padding: 0.3rem 0.7rem;
+  border-color: rgb(255 105 105 / 55%);
+  background: rgb(110 20 24 / 50%);
+  color: #ffb6b6;
+  font-size: 0.8rem;
 }
 
 .book-editor__actions {

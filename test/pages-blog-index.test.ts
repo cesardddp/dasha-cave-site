@@ -36,6 +36,7 @@ const zenPost = {
   badge: 'Single Destaque',
   type: 'post',
   bookSlug: null,
+  imagePosition: 'below',
   publishedAt: '2025-11-14T21:00:00.000Z',
   author: { name: 'Dasha', avatar: null },
 }
@@ -413,12 +414,60 @@ describe('página Blog (imagem do post)', () => {
       await vi.waitFor(() => {
         expect(wrapper.find('.feed__image').exists()).toBe(true)
       })
-      // NuxtImg reescreve o src via IPX, então só verificamos o caminho original.
-      expect(wrapper.find('.feed__image').attributes('src')).toContain(postImages[0]!.url)
+      // Imagens vindas da API não passam pelo IPX (que só enxerga public/),
+      // então o src precisa ser servido direto.
+      expect(wrapper.find('.feed__image').attributes('src')).toBe(postImages[0]!.url)
     }
     finally {
       feedPosts = [zenPost]
     }
+  })
+
+  // O feed precisa de uma versão reduzida: imagem quadrada em tamanho cheio
+  // empurraria o texto para fora da tela.
+  it('mostra a imagem do feed em formato quadrado e reduzido', async () => {
+    feedPosts = [{ ...zenPost, image: postImages[0]!.url }]
+
+    try {
+      const wrapper = await mountSuspended(BlogIndexPage)
+
+      await vi.waitFor(() => {
+        expect(wrapper.find('.feed__image').exists()).toBe(true)
+      })
+      expect(wrapper.find('.feed__image').classes()).toContain('post-image--square')
+      expect(wrapper.find('.feed__image').classes()).toContain('post-image--small')
+    }
+    finally {
+      feedPosts = [zenPost]
+    }
+  })
+
+  it('renderiza a imagem acima do texto quando o post pede', async () => {
+    feedPosts = [{ ...zenPost, image: postImages[0]!.url, imagePosition: 'above' }]
+
+    try {
+      const wrapper = await mountSuspended(BlogIndexPage)
+
+      await vi.waitFor(() => {
+        expect(wrapper.find('.feed__image').exists()).toBe(true)
+      })
+      const body = wrapper.find('.feed__body')
+      const first = body.element.firstElementChild as HTMLElement
+      expect(first.className).toContain('post-image-frame')
+      expect(first.querySelector('img')?.className).toContain('feed__image')
+    }
+    finally {
+      feedPosts = [zenPost]
+    }
+  })
+
+  it('oferece a escolha de posição da imagem no compositor', async () => {
+    const wrapper = await mountSuspended(BlogIndexPage)
+
+    const select = wrapper.findAll('select')
+      .find(item => item.text().includes('Acima do texto'))
+    expect(select).toBeTruthy()
+    expect(select!.text()).toContain('Abaixo do texto')
   })
 })
 
@@ -455,6 +504,11 @@ describe('página Blog (carrossel de imagens)', () => {
     expect(dots[0]!.attributes('aria-label')).toBe('Ir para imagem 1')
     // Com carrossel a imagem não é repetida solta abaixo do texto.
     expect(wrapper.find('.feed__image').exists()).toBe(false)
+    // Imagens da API são servidas direto: o IPX só enxerga public/.
+    expect(wrapper.findAll('.post-carousel__image').map(image => image.attributes('src')))
+      .toEqual(gallery)
+    // No feed o carrossel também fica reduzido.
+    expect(wrapper.find('.post-carousel').classes()).toContain('post-carousel--small')
   })
 
   it('troca de imagem ao clicar em um pontinho', async () => {
@@ -471,6 +525,78 @@ describe('página Blog (carrossel de imagens)', () => {
       .toContain('translateX(-200%)')
     expect(wrapper.findAll('.post-carousel__dot')[2]!.classes())
       .toContain('post-carousel__dot--active')
+  })
+
+  it('coloca as setas ao lado dos pontinhos', async () => {
+    feedPosts = [{ ...zenPost, images: gallery }]
+
+    const wrapper = await mountSuspended(BlogIndexPage)
+    await vi.waitFor(() => {
+      expect(wrapper.findAll('.post-carousel__image')).toHaveLength(3)
+    })
+
+    const dotsRow = wrapper.find('.post-carousel__dots')
+    expect(dotsRow.findAll('.post-carousel__arrow')).toHaveLength(2)
+    expect(dotsRow.findAll('.post-carousel__dot')).toHaveLength(3)
+  })
+
+  it('navega pelas imagens com as setas laterais', async () => {
+    feedPosts = [{ ...zenPost, images: gallery }]
+
+    const wrapper = await mountSuspended(BlogIndexPage)
+    await vi.waitFor(() => {
+      expect(wrapper.findAll('.post-carousel__image')).toHaveLength(3)
+    })
+
+    await wrapper.find('.post-carousel__arrow--next').trigger('click')
+    expect(wrapper.find('.post-carousel__track').attributes('style'))
+      .toContain('translateX(-100%)')
+
+    await wrapper.find('.post-carousel__arrow--prev').trigger('click')
+    expect(wrapper.find('.post-carousel__track').attributes('style'))
+      .toContain('translateX(-0%)')
+  })
+
+  it('navega ao clicar nas bordas da imagem', async () => {
+    feedPosts = [{ ...zenPost, images: gallery }]
+
+    const wrapper = await mountSuspended(BlogIndexPage)
+    await vi.waitFor(() => {
+      expect(wrapper.findAll('.post-carousel__image')).toHaveLength(3)
+    })
+
+    await wrapper.find('.post-carousel__edge--next').trigger('click')
+    expect(wrapper.find('.post-carousel__track').attributes('style'))
+      .toContain('translateX(-100%)')
+
+    await wrapper.find('.post-carousel__edge--prev').trigger('click')
+    expect(wrapper.find('.post-carousel__track').attributes('style'))
+      .toContain('translateX(-0%)')
+  })
+
+  it('preenche as sobras com uma cópia desfocada da imagem', async () => {
+    feedPosts = [{ ...zenPost, images: gallery }]
+
+    const wrapper = await mountSuspended(BlogIndexPage)
+    await vi.waitFor(() => {
+      expect(wrapper.findAll('.post-carousel__image')).toHaveLength(3)
+    })
+
+    // A imagem não é recortada: quem não é quadrada ganha fundo turvo.
+    const blur = wrapper.findAll('.post-carousel__blur')
+    expect(blur).toHaveLength(3)
+    expect(blur[0]!.attributes('style')).toContain(gallery[0]!)
+  })
+
+  it('esconde as setas quando há uma única imagem', async () => {
+    feedPosts = [{ ...zenPost, images: [gallery[0]!] }]
+
+    const wrapper = await mountSuspended(BlogIndexPage)
+    await vi.waitFor(() => {
+      expect(wrapper.find('.feed__image').exists()).toBe(true)
+    })
+
+    expect(wrapper.find('.post-carousel__arrow').exists()).toBe(false)
   })
 
   it('mantém a imagem única quando o post tem só uma imagem', async () => {
@@ -541,15 +667,8 @@ describe('página Blog (filtros do topo)', () => {
       .toContain('blog-filters__chip--active')
   })
 
-  it('mostra o seletor de livro apenas para conteúdo extra de livro', async () => {
+  it('mostra o seletor de livro sempre, com todos os livros disponíveis', async () => {
     const wrapper = await mountSuspended(BlogIndexPage)
-
-    expect(wrapper.find('.blog-filters__book').exists()).toBe(false)
-
-    await vi.waitFor(() => {
-      expect(wrapper.findAll('.blog-filters__chip')).toHaveLength(3)
-    })
-    await wrapper.findAll('.blog-filters__chip')[2]!.trigger('click')
 
     await vi.waitFor(() => {
       expect(wrapper.find('.blog-filters__book').exists()).toBe(true)
@@ -560,9 +679,7 @@ describe('página Blog (filtros do topo)', () => {
 
   it('grava ?filtro-livro= ao escolher um livro', async () => {
     const router = useRouter()
-    const wrapper = await mountSuspended(BlogIndexPage, {
-      route: '/blog?tipo=conteudo-extra-de-livro',
-    })
+    const wrapper = await mountSuspended(BlogIndexPage)
 
     await vi.waitFor(() => {
       expect(wrapper.find('.blog-filters__book').exists()).toBe(true)
@@ -572,6 +689,18 @@ describe('página Blog (filtros do topo)', () => {
     await vi.waitFor(() => {
       expect(router.currentRoute.value.query['filtro-livro']).toBe('trick-me')
     })
+  })
+
+  it('filtra por livro sem exigir o tipo conteúdo extra', async () => {
+    const wrapper = await mountSuspended(BlogIndexPage, {
+      route: '/blog?filtro-livro=trick-me',
+    })
+
+    await vi.waitFor(() => {
+      expect(wrapper.find('.blog-filters__book').exists()).toBe(true)
+    })
+    expect((wrapper.find('.blog-filters__book select').element as HTMLSelectElement).value)
+      .toBe('trick-me')
   })
 
   it('abre já filtrado quando a URL traz tipo e livro', async () => {
@@ -585,6 +714,57 @@ describe('página Blog (filtros do topo)', () => {
     })
     expect((wrapper.find('.blog-filters__book select').element as HTMLSelectElement).value)
       .toBe('trick-me')
+  })
+
+  it('só mostra as setas quando os tipos transbordam a linha', async () => {
+    const wrapper = await mountSuspended(BlogIndexPage)
+
+    await vi.waitFor(() => {
+      expect(wrapper.findAll('.blog-filters__chip')).toHaveLength(3)
+    })
+    // Sem overflow (jsdom mede zero) as setas ficam escondidas.
+    expect(wrapper.find('.blog-filters__arrow').exists()).toBe(false)
+  })
+
+  it('rola a faixa de tipos e desativa a seta no fim de cada lado', async () => {
+    const wrapper = await mountSuspended(BlogIndexPage)
+
+    await vi.waitFor(() => {
+      expect(wrapper.findAll('.blog-filters__chip')).toHaveLength(3)
+    })
+
+    const track = wrapper.find('.blog-filters__track').element as HTMLElement
+    const scrollBy = vi.fn()
+    track.scrollBy = scrollBy
+    Object.defineProperty(track, 'clientWidth', { value: 300, configurable: true })
+    Object.defineProperty(track, 'scrollWidth', { value: 900, configurable: true })
+    Object.defineProperty(track, 'scrollLeft', { value: 0, writable: true, configurable: true })
+    await wrapper.find('.blog-filters__track').trigger('scroll')
+
+    const prev = () => wrapper.find('.blog-filters__arrow--prev')
+    const next = () => wrapper.find('.blog-filters__arrow--next')
+
+    expect(prev().attributes('disabled')).toBeDefined()
+    expect(next().attributes('disabled')).toBeUndefined()
+
+    await next().trigger('click')
+    expect(scrollBy).toHaveBeenCalledWith(expect.objectContaining({ behavior: 'smooth' }))
+    expect(scrollBy.mock.calls[0]![0].left).toBeGreaterThan(0)
+
+    // No meio da faixa as duas setas ficam ativas.
+    track.scrollLeft = 300
+    await wrapper.find('.blog-filters__track').trigger('scroll')
+    expect(prev().attributes('disabled')).toBeUndefined()
+    expect(next().attributes('disabled')).toBeUndefined()
+
+    // Chegando ao fim, só a seta da esquerda continua ativa.
+    track.scrollLeft = 600
+    await wrapper.find('.blog-filters__track').trigger('scroll')
+    expect(prev().attributes('disabled')).toBeUndefined()
+    expect(next().attributes('disabled')).toBeDefined()
+
+    await prev().trigger('click')
+    expect(scrollBy.mock.calls[1]![0].left).toBeLessThan(0)
   })
 
   it('dá um id de âncora para cada post do feed', async () => {

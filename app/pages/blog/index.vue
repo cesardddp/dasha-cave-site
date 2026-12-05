@@ -1,7 +1,16 @@
 <script setup lang="ts">
 import type { Book } from '#shared/types/book'
 import { parseBadges } from '~~/shared/utils/badges'
-import { BOOK_EXTRA_POST_TYPE, DEFAULT_POST_TYPE, postTypeLabel } from '~~/shared/utils/post-types'
+import {
+  BOOK_EXTRA_POST_TYPE,
+  DEFAULT_POST_IMAGE_POSITION,
+  DEFAULT_POST_TYPE,
+  POST_IMAGE_POSITIONS,
+  POST_IMAGE_POSITION_LABELS,
+  normalizePostImagePosition,
+  postTypeLabel,
+  type PostImagePosition,
+} from '~~/shared/utils/post-types'
 import { formatPostDate } from '~/utils/markdown'
 import { buildExcerpt, type PostExcerpt } from '~/utils/post-excerpt'
 
@@ -47,6 +56,8 @@ const typeOptions = computed(() => {
   for (const post of allPosts.value ?? []) {
     if (post.type) seen.add(post.type)
   }
+  // O tipo de conteúdo extra aparece sempre, mesmo sem nenhum post dele ainda.
+  seen.add(BOOK_EXTRA_POST_TYPE)
   return [...seen].map(type => ({ value: type, label: postTypeLabel(type) }))
 })
 
@@ -54,22 +65,82 @@ const bookOptions = computed(() =>
   (books.value ?? []).map(book => ({ value: book.slug, label: book.title })),
 )
 
-// O seletor de livro só faz sentido para conteúdos extras de livro.
-const showBookFilter = computed(() =>
-  filterType.value === BOOK_EXTRA_POST_TYPE || Boolean(filterBookSlug.value),
-)
+// Qualquer post pode estar associado a um livro, então o seletor de livro
+// fica sempre disponível (quando existem livros cadastrados).
+const showBookFilter = computed(() => bookOptions.value.length > 0)
 
 function selectType(type: string) {
   filterType.value = filterType.value === type ? '' : type
-  if (filterType.value !== BOOK_EXTRA_POST_TYPE) filterBookSlug.value = ''
 }
+
+// Os tipos ficam em uma única linha com rolagem horizontal: as setas laterais
+// avançam a faixa sem quebrar o layout em várias linhas. Elas só aparecem
+// quando existe conteúdo escondido e desativam no fim de cada lado.
+const typesTrackRef = ref<HTMLElement | null>(null)
+const typesScroll = reactive({ overflow: false, canLeft: false, canRight: false })
+
+function updateTypesScroll() {
+  const track = typesTrackRef.value
+  if (!track) {
+    typesScroll.overflow = false
+    typesScroll.canLeft = false
+    typesScroll.canRight = false
+    return
+  }
+
+  const maxScroll = track.scrollWidth - track.clientWidth
+  typesScroll.overflow = maxScroll > 1
+  typesScroll.canLeft = typesScroll.overflow && track.scrollLeft > 1
+  typesScroll.canRight = typesScroll.overflow && track.scrollLeft < maxScroll - 1
+}
+
+function scrollTypes(direction: -1 | 1) {
+  const track = typesTrackRef.value
+  if (!track) return
+  track.scrollBy({ left: direction * track.clientWidth * 0.6, behavior: 'smooth' })
+}
+
+let typesResizeObserver: ResizeObserver | null = null
+let typesUpdateTimer: ReturnType<typeof setTimeout> | null = null
+
+// O evento de resize dispara antes do navegador recalcular o layout, então a
+// medição precisa esperar o próximo tick para enxergar a largura nova.
+function scheduleTypesScrollUpdate() {
+  if (typesUpdateTimer !== null) clearTimeout(typesUpdateTimer)
+  typesUpdateTimer = setTimeout(() => {
+    typesUpdateTimer = null
+    updateTypesScroll()
+  }, 16)
+}
+
+onMounted(() => {
+  updateTypesScroll()
+  window.addEventListener('resize', scheduleTypesScrollUpdate)
+
+  if (typesTrackRef.value && typeof ResizeObserver !== 'undefined') {
+    typesResizeObserver = new ResizeObserver(scheduleTypesScrollUpdate)
+    typesResizeObserver.observe(typesTrackRef.value)
+  }
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', scheduleTypesScrollUpdate)
+  if (typesUpdateTimer !== null) {
+    clearTimeout(typesUpdateTimer)
+    typesUpdateTimer = null
+  }
+  typesResizeObserver?.disconnect()
+  typesResizeObserver = null
+})
+
+// A quantidade de tipos muda quando os posts chegam ou são criados.
+watch(() => typeOptions.value.length, () => nextTick(updateTypesScroll))
 
 function syncFiltersToQuery() {
   const query = { ...route.query }
   if (filterType.value) query.tipo = filterType.value
   else delete query.tipo
-
-  if (filterBookSlug.value && filterType.value === BOOK_EXTRA_POST_TYPE) query['filtro-livro'] = filterBookSlug.value
+  if (filterBookSlug.value) query['filtro-livro'] = filterBookSlug.value
   else delete query['filtro-livro']
 
   if (query.tipo === route.query.tipo && query['filtro-livro'] === route.query['filtro-livro']) return
@@ -99,6 +170,7 @@ const draft = reactive({
   badge: '',
   type: '',
   bookSlug: '',
+  imagePosition: DEFAULT_POST_IMAGE_POSITION as PostImagePosition,
   images: [] as string[],
 })
 // Prévia dos badges: o campo guarda tudo junto, separado por espaço.
@@ -213,6 +285,7 @@ function resetDraft() {
     badge: '',
     type: '',
     bookSlug: '',
+    imagePosition: DEFAULT_POST_IMAGE_POSITION,
     images: [],
   })
   imageUrlDraft.value = ''
@@ -234,6 +307,7 @@ async function submitPost() {
     images: draft.images,
     type: draft.type.trim() || undefined,
     bookSlug: draft.bookSlug.trim() || undefined,
+    imagePosition: draft.imagePosition,
   }
 
   try {
@@ -266,6 +340,7 @@ function startEditing(post: {
   images?: string[]
   type?: string
   bookSlug?: string | null
+  imagePosition?: string | null
 }) {
   const images = post.images?.length ? [...post.images] : post.image ? [post.image] : []
   Object.assign(draft, {
@@ -275,6 +350,7 @@ function startEditing(post: {
     badge: post.badge ?? '',
     type: post.type ?? '',
     bookSlug: post.bookSlug ?? '',
+    imagePosition: normalizePostImagePosition(post.imagePosition),
     images,
   })
   editingSlug.value = post.slug
@@ -391,29 +467,6 @@ useHead({
 
     <!-- Filtros do topo: tipo do post e, para conteúdo extra, o livro -->
     <nav class="blog-filters" aria-label="Filtrar posts">
-      <div class="blog-filters__types">
-        <button
-          type="button"
-          class="blog-filters__chip"
-          :class="{ 'blog-filters__chip--active': !filterType }"
-          :aria-pressed="!filterType"
-          @click="filterType = ''; filterBookSlug = ''"
-        >
-          Todos
-        </button>
-        <button
-          v-for="option in typeOptions"
-          :key="option.value"
-          type="button"
-          class="blog-filters__chip"
-          :class="{ 'blog-filters__chip--active': filterType === option.value }"
-          :aria-pressed="filterType === option.value"
-          @click="selectType(option.value)"
-        >
-          {{ option.label }}
-        </button>
-      </div>
-
       <label v-if="showBookFilter" class="blog-filters__book">
         <span>Livro</span>
         <select v-model="filterBookSlug">
@@ -423,6 +476,57 @@ useHead({
           </option>
         </select>
       </label>
+
+      <div class="blog-filters__types">
+        <button
+          v-if="typesScroll.overflow"
+          type="button"
+          class="blog-filters__arrow blog-filters__arrow--prev"
+          aria-label="Tipos anteriores"
+          :disabled="!typesScroll.canLeft"
+          @click="scrollTypes(-1)"
+        >
+          ‹
+        </button>
+
+        <div
+          ref="typesTrackRef"
+          class="blog-filters__track"
+          @scroll.passive="updateTypesScroll"
+        >
+          <button
+            type="button"
+            class="blog-filters__chip"
+            :class="{ 'blog-filters__chip--active': !filterType }"
+            :aria-pressed="!filterType"
+            @click="filterType = ''; filterBookSlug = ''"
+          >
+            Todos
+          </button>
+          <button
+            v-for="option in typeOptions"
+            :key="option.value"
+            type="button"
+            class="blog-filters__chip"
+            :class="{ 'blog-filters__chip--active': filterType === option.value }"
+            :aria-pressed="filterType === option.value"
+            @click="selectType(option.value)"
+          >
+            {{ option.label }}
+          </button>
+        </div>
+
+        <button
+          v-if="typesScroll.overflow"
+          type="button"
+          class="blog-filters__arrow blog-filters__arrow--next"
+          aria-label="Próximos tipos"
+          :disabled="!typesScroll.canRight"
+          @click="scrollTypes(1)"
+        >
+          ›
+        </button>
+      </div>
     </nav>
 
     <div id="postagens" class="blog-posts">
@@ -458,6 +562,19 @@ useHead({
                 {{ option.label }}
               </option>
             </datalist>
+          </label>
+
+          <label class="composer__meta-field">
+            <span>Posição da imagem</span>
+            <select v-model="draft.imagePosition">
+              <option
+                v-for="position in POST_IMAGE_POSITIONS"
+                :key="position"
+                :value="position"
+              >
+                {{ POST_IMAGE_POSITION_LABELS[position] }}
+              </option>
+            </select>
           </label>
 
           <label class="composer__meta-field">
@@ -628,6 +745,14 @@ useHead({
           </header>
 
           <div class="feed__body">
+            <PostMedia
+              v-if="post.imagePosition === 'above'"
+              img-class="feed__image"
+              :images="postImages(post)"
+              :alt="post.title"
+              size="small"
+            />
+
             <p v-if="post.description?.trim()" class="feed__description">{{ post.description }}</p>
 
             <!-- Trecho do post: o texto completo fica em /blog/<slug>. -->
@@ -641,17 +766,12 @@ useHead({
               Continuar lendo
             </NuxtLink>
 
-            <BlogPostCarousel
-              v-if="postImages(post).length > 1"
+            <PostMedia
+              v-if="post.imagePosition !== 'above'"
+              img-class="feed__image"
               :images="postImages(post)"
               :alt="post.title"
-            />
-            <NuxtImg
-              v-else-if="postImages(post).length === 1"
-              class="feed__image"
-              :src="postImages(post)[0]"
-              :alt="post.title"
-              loading="lazy"
+              size="small"
             />
 
             <NuxtLink class="feed__signature" to="/sobre" aria-label="Sobre Dasha Cave">
@@ -695,30 +815,76 @@ useHead({
   color: rgb(255 255 255 / 70%);
 }
 
-/* Filtros do topo: tipo do post e livro vinculado. */
+/* Filtros do topo: seletor de livro à direita e, abaixo, a faixa de tipos. */
 .blog-filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 0.75rem;
+  display: grid;
+  gap: 0.6rem;
   margin-bottom: 1.75rem;
 }
 
+/* A faixa de tipos ocupa uma única linha: rola na horizontal em vez de quebrar. */
 .blog-filters__types {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.blog-filters__track {
+  display: flex;
+  flex: 1 1 auto;
+  justify-content: safe center;
+  gap: 0.35rem;
+  min-width: 0;
+  overflow-x: auto;
+  padding: 0.15rem 0;
+  scrollbar-width: none;
+}
+
+.blog-filters__track::-webkit-scrollbar {
+  display: none;
+}
+
+.blog-filters__arrow {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 1px solid rgb(255 255 255 / 14%);
+  border-radius: 50%;
+  background: rgb(6 8 9 / 70%);
+  color: rgb(255 255 255 / 75%);
+  font-size: 0.9rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: border-color 160ms ease, color 160ms ease;
+}
+
+.blog-filters__arrow:hover:not(:disabled),
+.blog-filters__arrow:focus-visible:not(:disabled) {
+  border-color: #00ffaa;
+  color: #00ffaa;
+  outline: none;
+}
+
+.blog-filters__arrow:disabled {
+  border-color: rgb(255 255 255 / 8%);
+  color: rgb(255 255 255 / 20%);
+  cursor: default;
 }
 
 .blog-filters__chip {
-  padding: 0.35rem 0.8rem;
+  flex: 0 0 auto;
+  padding: 0.22rem 0.6rem;
   border: 1px solid rgb(255 255 255 / 14%);
   border-radius: 999px;
   background: rgb(255 255 255 / 4%);
   color: rgb(255 255 255 / 80%);
-  font-size: 0.72rem;
+  font-size: 0.62rem;
   letter-spacing: 0.04em;
+  white-space: nowrap;
   text-transform: uppercase;
   cursor: pointer;
   transition: border-color 160ms ease, background 160ms ease, color 160ms ease;
@@ -743,6 +909,7 @@ useHead({
 .blog-filters__book {
   display: grid;
   gap: 0.3rem;
+  justify-self: end;
   font-size: 0.7rem;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -1176,10 +1343,7 @@ useHead({
 }
 
 .feed__image {
-  display: block;
-  width: 100%;
-  height: auto;
-  margin: 0.75rem 0;
   border-radius: 10px;
+  margin: 0.75rem 0;
 }
 </style>

@@ -8,9 +8,12 @@ import { selectPosts } from '../../utils/posts'
 
 const resolvers = {
   Query: {
-    posts: async () => {
+    posts: async (_parent: unknown, args: { type?: string | null, bookSlug?: string | null }) => {
       const db = await useDatabase()
-      return await selectPosts(db)
+      return await selectPosts(db, undefined, {
+        type: args.type?.trim() || null,
+        bookSlug: args.bookSlug?.trim() || null,
+      })
     },
 
     postBySlug: async (_parent: unknown, args: { slug: string }) => {

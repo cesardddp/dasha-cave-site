@@ -95,3 +95,45 @@ describe('GraphQL: query postBySlug', () => {
     expect(data!.postBySlug).toBeNull()
   })
 })
+
+describe('GraphQL: tipo, livro relacionado e galeria', () => {
+  it('expõe type, bookSlug, images e imagePosition em todo post', async () => {
+    const { data, errors } = await gql('{ posts { slug type bookSlug images imagePosition } }')
+    expect(errors).toBeUndefined()
+    const posts = data!.posts as Array<{ slug: string, type: string, bookSlug: string | null, images: string[], imagePosition: string }>
+    expect(posts.length).toBeGreaterThan(0)
+    for (const post of posts) {
+      // O banco do e2e pode ter posts de outras execuções, então validamos a
+      // forma do contrato em vez de valores fixos do seed.
+      expect(typeof post.type).toBe('string')
+      expect(post.type.length).toBeGreaterThan(0)
+      expect(post.bookSlug === null || typeof post.bookSlug === 'string').toBe(true)
+      expect(Array.isArray(post.images)).toBe(true)
+      expect(['above', 'below']).toContain(post.imagePosition)
+    }
+  })
+
+  it('filtra por type e bookSlug sem quebrar a query', async () => {
+    const todos = await gql('{ posts { type } }')
+    expect(todos.errors).toBeUndefined()
+    const tipo = (todos.data!.posts as Array<{ type: string }>)[0]!.type
+
+    const { data, errors } = await gql(`{ posts(type: "${tipo}") { slug type } }`)
+    expect(errors).toBeUndefined()
+    const posts = data!.posts as Array<{ slug: string, type: string }>
+    expect(posts.length).toBeGreaterThan(0)
+    expect(posts.every(post => post.type === tipo)).toBe(true)
+
+    const semResultado = await gql('{ posts(type: "conteudo-extra-de-livro", bookSlug: "livro-inexistente") { slug } }')
+    expect(semResultado.errors).toBeUndefined()
+    expect(semResultado.data!.posts).toEqual([])
+  })
+
+  it('entrega a galeria como lista no post individual', async () => {
+    const { data, errors } = await gql('{ postBySlug(slug: "zen-do-python") { type images } }')
+    expect(errors).toBeUndefined()
+    const post = data!.postBySlug as { type: string, images: string[] }
+    expect(typeof post.type).toBe('string')
+    expect(Array.isArray(post.images)).toBe(true)
+  })
+})

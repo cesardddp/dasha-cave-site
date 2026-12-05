@@ -1,14 +1,38 @@
-import { desc, eq } from 'drizzle-orm'
+import { type SQL, and, desc, eq } from 'drizzle-orm'
 import { posts, users } from '../database/schema'
 import type { PostInput } from './post-input'
 
 type Database = Awaited<ReturnType<typeof useDatabase>>
 
+export interface PostFilter {
+  type?: string | null
+  bookSlug?: string | null
+}
+
+function decodeImages(value: string | null): string[] {
+  if (!value) return []
+  try {
+    const parsed = JSON.parse(value) as unknown
+    return Array.isArray(parsed) ? parsed.filter((entry): entry is string => typeof entry === 'string') : []
+  }
+  catch {
+    return []
+  }
+}
+
+/**
+ * A galeria vive como JSON em uma coluna de texto: serializamos antes de
+ * gravar para o Drizzle não tentar vincular o array direto no SQLite.
+ */
+export function postRowValues(values: PostInput) {
+  return { ...values, images: JSON.stringify(values.images) }
+}
+
 /**
  * Helper compartilhado entre os handlers REST e os resolvers GraphQL:
  * seleciona os campos de post + autor em uma única query com join.
  */
-export async function selectPosts(db: Database, slug?: string) {
+export async function selectPosts(db: Database, slug?: string, filter: PostFilter = {}) {
   const query = db
     .select({
       id: posts.id,
@@ -17,7 +41,11 @@ export async function selectPosts(db: Database, slug?: string) {
       description: posts.description,
       content: posts.content,
       image: posts.image,
+      images: posts.images,
       badge: posts.badge,
+      type: posts.type,
+      bookSlug: posts.bookSlug,
+      imagePosition: posts.imagePosition,
       publishedAt: posts.publishedAt,
       authorName: users.name,
       authorAvatar: users.avatar,
@@ -27,8 +55,18 @@ export async function selectPosts(db: Database, slug?: string) {
     .innerJoin(users, eq(posts.authorId, users.id))
     .$dynamic()
 
+  const conditions = [
+    slug ? eq(posts.slug, slug) : undefined,
+    filter.type ? eq(posts.type, filter.type) : undefined,
+    filter.bookSlug ? eq(posts.bookSlug, filter.bookSlug) : undefined,
+  ].filter((condition): condition is SQL => condition !== undefined)
+
+  if (conditions.length) {
+    query.where(conditions.length === 1 ? conditions[0]! : and(...conditions))
+  }
+
   const rows = slug
-    ? await query.where(eq(posts.slug, slug)).limit(1)
+    ? await query.limit(1)
     : await query.orderBy(desc(posts.publishedAt))
 
   return rows.map(row => ({
@@ -38,7 +76,11 @@ export async function selectPosts(db: Database, slug?: string) {
     description: row.description,
     content: row.content,
     image: row.image,
+    images: decodeImages(row.images),
     badge: row.badge,
+    type: row.type,
+    bookSlug: row.bookSlug,
+    imagePosition: row.imagePosition,
     publishedAt: row.publishedAt,
     author: { name: row.authorName, avatar: row.authorAvatar, bio: row.authorBio },
   }))
@@ -51,7 +93,7 @@ export async function selectPosts(db: Database, slug?: string) {
 export async function updatePost(db: Database, slug: string, values: PostInput) {
   const [updated] = await db
     .update(posts)
-    .set(values)
+    .set(postRowValues(values))
     .where(eq(posts.slug, slug))
     .returning({ id: posts.id })
 

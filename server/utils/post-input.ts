@@ -1,5 +1,6 @@
 import { eq } from 'drizzle-orm'
 import { posts } from '../database/schema'
+import { normalizePostImagePosition, type PostImagePosition } from '~~/shared/utils/post-types'
 
 type Database = Awaited<ReturnType<typeof useDatabase>>
 
@@ -8,8 +9,17 @@ export interface PostInput {
   description: string
   content: string
   image: string | null
+  images: string[]
   badge: string | null
+  type: string
+  bookSlug: string | null
+  imagePosition: PostImagePosition
 }
+
+// Mesmo caminho aceito pelas imagens de livro: uploads do bucket ou arquivos
+// estáticos já versionados no repositório.
+const IMAGE_PATH = /^\/(?:imagens|api\/(?:posts|books)\/images)\/[a-zA-Z0-9._/-]+$/
+const MAX_POST_IMAGES = 8
 
 export function slugifyPostTitle(title: string) {
   return title
@@ -23,6 +33,34 @@ export function slugifyPostTitle(title: string) {
 
 function optionalString(value: unknown) {
   return typeof value === 'string' && value.trim() ? value.trim() : null
+}
+
+/**
+ * Normaliza a lista de imagens do carrossel: aceita apenas caminhos internos
+ * (`/imagens/...` ou uploads), remove repetidos e limita a 8 imagens.
+ */
+export function normalizePostImages(value: unknown): string[] {
+  const raw = Array.isArray(value)
+    ? value
+    : typeof value === 'string' && value.trim()
+      ? [value]
+      : []
+
+  const images: string[] = []
+  for (const entry of raw) {
+    const path = optionalString(entry)
+    if (!path) continue
+    if (!IMAGE_PATH.test(path) || path.includes('..') || path.includes('//') || path.includes('\\')) {
+      throw createError({ statusCode: 400, message: `Imagem inválida: ${path}` })
+    }
+    if (!images.includes(path)) images.push(path)
+  }
+
+  if (images.length > MAX_POST_IMAGES) {
+    throw createError({ statusCode: 400, message: `Envie no máximo ${MAX_POST_IMAGES} imagens por post` })
+  }
+
+  return images
 }
 
 /**
@@ -44,12 +82,26 @@ export function normalizePostInput(value: unknown): PostInput {
     })
   }
 
+  const images = normalizePostImages(body.images)
+  const legacyImage = optionalString(body.image)
+  if (legacyImage && !images.includes(legacyImage)) images.unshift(legacyImage)
+
+  // O tipo é livre, mas guardado como slug para o filtro (`?tipo=...`) ser
+  // previsível; posts sem tipo ficam em "post".
+  const type = slugifyPostTitle(typeof body.type === 'string' ? body.type : '') || 'post'
+  const rawBookSlug = optionalString(body.bookSlug)
+  const bookSlug = rawBookSlug ? slugifyPostTitle(rawBookSlug) : null
+
   return {
     title,
     description,
     content,
-    image: optionalString(body.image),
+    image: images[0] ?? null,
+    images,
     badge: optionalString(body.badge),
+    type,
+    bookSlug,
+    imagePosition: normalizePostImagePosition(body.imagePosition),
   }
 }
 

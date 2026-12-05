@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { nextTick } from 'vue'
 
@@ -28,13 +28,40 @@ async function readHead() {
 registerEndpoint('/api/books', () => booksFixture)
 registerEndpoint('/api/books/la-calamita', () => booksFixture[2])
 
+// Livro com conteúdos extras: um post do blog e um link externo.
+const bookWithExtras = {
+  ...booksFixture[1]!,
+  extras: [
+    {
+      kind: 'post' as const,
+      title: 'Capítulo bônus',
+      description: 'Um capítulo extra publicado no blog.',
+      postSlug: 'extra-do-trick-me',
+      url: null,
+    },
+    {
+      kind: 'link' as const,
+      title: 'Playlist da trilha sonora',
+      description: '',
+      postSlug: null,
+      url: 'https://example.com/playlist',
+    },
+  ],
+}
+registerEndpoint('/api/books/trick-me', () => bookWithExtras)
+
 describe('página Livros', () => {
+  beforeEach(() => {
+    window.localStorage.clear()
+  })
+
   it('renderiza o título', async () => {
     const wrapper = await mountSuspended(LivrosPage)
     expect(wrapper.find('.home-page__title').text()).toBe('Dasha Cave')
   })
 
   it('tem páginas internas para todos os livros', async () => {
+    window.localStorage.setItem('livros:view', 'estante')
     const wrapper = await mountSuspended(LivrosPage)
     const links = wrapper.findAll('a')
     const hrefs = links.map(l => l.attributes('href'))
@@ -54,7 +81,7 @@ describe('página Livros', () => {
     }
   })
 
-  it('usa o mesmo cabeçalho separado do blog: avatar, títulos, bio e links', async () => {
+  it('usa o mesmo cabeçalho separado do blog: avatar, títulos e links', async () => {
     const wrapper = await mountSuspended(LivrosPage)
     const html = wrapper.html()
     const indexOf = (selector: string) => html.indexOf(selector)
@@ -62,8 +89,7 @@ describe('página Livros', () => {
     expect(wrapper.find('.site-identity').exists()).toBe(true)
     expect(indexOf('home-page__portrait-wrap')).toBeLessThan(indexOf('home-page__title'))
     expect(indexOf('home-page__title')).toBeLessThan(indexOf('home-page__subtitle'))
-    expect(indexOf('home-page__subtitle')).toBeLessThan(indexOf('home-page__bio'))
-    expect(indexOf('home-page__bio')).toBeLessThan(indexOf('home-page__navigation'))
+    expect(indexOf('home-page__subtitle')).toBeLessThan(indexOf('home-page__navigation'))
     expect(indexOf('home-page__navigation')).toBeLessThan(indexOf('home-page__books'))
   })
 
@@ -84,6 +110,140 @@ describe('página Livros', () => {
     expect(head.canonical).toBe('https://dashacave.com.br/livros')
     expect(head.ogTitle).toBe('Livros | Dasha Cave')
     expect(head.ogUrl).toBe('https://dashacave.com.br/livros')
+  })
+})
+
+// As visualizações do catálogo trocam só em runtime: nenhuma rota nova,
+// nenhum reload. O seletor flutuante escolhe qual layout fica no DOM.
+describe('visualizações do catálogo', () => {
+  const VIEW_STORAGE_KEY = 'livros:view'
+
+  beforeEach(() => {
+    window.localStorage.clear()
+  })
+
+  const switcherButtons = (wrapper: Awaited<ReturnType<typeof mountSuspended>>) =>
+    wrapper.findAll('.book-view-switcher__button')
+
+  async function selectView(label: string) {
+    const wrapper = await mountSuspended(LivrosPage)
+    const button = switcherButtons(wrapper).find(item => item.text() === label)
+    await button!.trigger('click')
+    return wrapper
+  }
+
+  it('oferece as três visualizações e começa no carrossel', async () => {
+    const wrapper = await mountSuspended(LivrosPage)
+    const buttons = switcherButtons(wrapper)
+
+    expect(buttons).toHaveLength(3)
+    expect(buttons.map(button => button.text())).toEqual([
+      'Estante',
+      'Lista',
+      'Carrossel',
+    ])
+    expect(buttons[2]?.attributes('aria-pressed')).toBe('true')
+    expect(wrapper.find('.home-page__books--carrossel').exists()).toBe(true)
+    expect(wrapper.find('.home-page__books--mobile').exists()).toBe(false)
+  })
+
+  it('troca para a lista com sinopse de todos os livros', async () => {
+    const wrapper = await selectView('Lista')
+
+    const items = wrapper.findAll('.home-page__list-item')
+    expect(items).toHaveLength(booksFixture.length)
+    expect(items[0]!.find('.home-page__list-title').text()).toBe(booksFixture[0]!.title)
+    expect(items[0]!.find('.home-page__list-synopsis').text().length).toBeGreaterThan(0)
+  })
+
+  it('troca para o carrossel grande com o conteúdo completo do livro', async () => {
+    const wrapper = await selectView('Carrossel')
+
+    expect(wrapper.find('.home-page__carousel-title').text()).toBe(booksFixture[0]!.title)
+    expect(wrapper.find('.home-page__carousel-synopsis').text()).toBe(
+      booksFixture[0]!.synopsis.join(' '),
+    )
+    expect(wrapper.findAll('.home-page__carousel-dot')).toHaveLength(booksFixture.length)
+
+    // As capas laterais centralizam o livro vizinho sem sair da página.
+    await wrapper.findAll('.home-page__carousel-slide--next .home-page__carousel-cover')[0]!
+      .trigger('click')
+    expect(wrapper.find('.home-page__carousel-title').text()).toBe(booksFixture[1]!.title)
+
+    await wrapper.findAll('.home-page__carousel-dot')[2]!.trigger('click')
+    expect(wrapper.find('.home-page__carousel-title').text()).toBe(booksFixture[2]!.title)
+  })
+
+  it('revela a descrição sobre a capa e alterna visibilidade no clique', async () => {
+    const wrapper = await selectView('Carrossel')
+
+    const overlay = () => wrapper.find('.home-page__carousel-overlay')
+    const cover = () => wrapper.find('.home-page__carousel-cover--active')
+
+    // Invisível por padrão; só o clique a revela.
+    expect(overlay().classes()).toContain('home-page__carousel-overlay--auto')
+    expect(cover().attributes('aria-expanded')).toBe('false')
+
+    await cover().trigger('click')
+    expect(overlay().classes()).toContain('home-page__carousel-overlay--open')
+    expect(cover().attributes('aria-expanded')).toBe('true')
+
+    await cover().trigger('click')
+    expect(overlay().classes()).toContain('home-page__carousel-overlay--closed')
+    expect(cover().attributes('aria-expanded')).toBe('false')
+
+    // Trocar de livro devolve o estado inicial (auto).
+    await wrapper.findAll('.home-page__carousel-slide--next .home-page__carousel-cover')[0]!
+      .trigger('click')
+    expect(overlay().classes()).toContain('home-page__carousel-overlay--auto')
+  })
+
+  it('mostra a descrição sozinha por um instante ao abrir e a cada troca de livro', async () => {
+    vi.useFakeTimers()
+    try {
+      const wrapper = await selectView('Carrossel')
+      const overlay = () => wrapper.find('.home-page__carousel-overlay')
+
+      expect(overlay().classes()).toContain('home-page__carousel-overlay--peek')
+
+      // O aviso se recolhe sozinho depois do fade.
+      await vi.advanceTimersByTimeAsync(3500)
+      expect(overlay().classes()).not.toContain('home-page__carousel-overlay--peek')
+
+      // Trocar de livro mostra a ficha de novo.
+      await wrapper.findAll('.home-page__carousel-slide--next .home-page__carousel-cover')[0]!
+        .trigger('click')
+      expect(overlay().classes()).toContain('home-page__carousel-overlay--peek')
+
+      // O clique do usuário cancela o aviso e fecha a ficha, já que ela estava visível.
+      await vi.advanceTimersByTimeAsync(800)
+      await wrapper.find('.home-page__carousel-cover--active').trigger('click')
+      expect(overlay().classes()).not.toContain('home-page__carousel-overlay--peek')
+      expect(overlay().classes()).toContain('home-page__carousel-overlay--closed')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('mantém o CTA fora da área rolável da ficha', async () => {
+    const wrapper = await selectView('Carrossel')
+
+    const scroll = wrapper.find('.home-page__carousel-overlay-scroll')
+    expect(scroll.exists()).toBe(true)
+    expect(scroll.find('.home-page__carousel-info').exists()).toBe(true)
+    expect(scroll.find('.home-page__carousel-cta').exists()).toBe(false)
+    expect(
+      wrapper.find('.home-page__carousel-overlay > .home-page__carousel-cta').exists(),
+    ).toBe(true)
+  })
+
+  it('guarda a visualização escolhida e a restaura ao voltar', async () => {
+    const wrapper = await selectView('Lista')
+    expect(window.localStorage.getItem(VIEW_STORAGE_KEY)).toBe('lista')
+
+    const remounted = await mountSuspended(LivrosPage)
+    expect(remounted.find('.home-page__list-item').exists()).toBe(true)
+    expect(wrapper.find('.home-page__list-item').exists()).toBe(true)
   })
 })
 
@@ -138,5 +298,50 @@ describe('página de livro', () => {
 
     back.mockRestore()
     state.back = previous
+  })
+})
+
+describe('página de livro (conteúdos extras)', () => {
+  it('não mostra a seção quando o livro não tem extras', async () => {
+    const wrapper = await mountSuspended(BookPage, { route: '/livros/la-calamita' })
+
+    expect(wrapper.find('.book-page__extras').exists()).toBe(false)
+  })
+
+  it('lista os extras do livro', async () => {
+    const wrapper = await mountSuspended(BookPage, { route: '/livros/trick-me' })
+
+    await vi.waitFor(() => {
+      expect(wrapper.findAll('.book-page__extra')).toHaveLength(2)
+    })
+    expect(wrapper.find('.book-page__extras-title').text()).toBe('Conteúdos extras')
+  })
+
+  it('leva o extra do tipo post para o blog já filtrado pelo livro', async () => {
+    const wrapper = await mountSuspended(BookPage, { route: '/livros/trick-me' })
+
+    await vi.waitFor(() => {
+      expect(wrapper.find('.book-page__extra').exists()).toBe(true)
+    })
+    const post = wrapper.findAll('.book-page__extra')[0]!
+    expect(post.element.tagName).toBe('A')
+    expect(post.attributes('href')).toBe(
+      '/blog?tipo=conteudo-extra-de-livro&filtro-livro=trick-me#post-extra-do-trick-me',
+    )
+    expect(post.find('.book-page__extra-kind').text()).toBe('Post do blog')
+    expect(post.find('.book-page__extra-title').text()).toBe('Capítulo bônus')
+  })
+
+  it('abre o extra do tipo link em nova aba', async () => {
+    const wrapper = await mountSuspended(BookPage, { route: '/livros/trick-me' })
+
+    await vi.waitFor(() => {
+      expect(wrapper.findAll('.book-page__extra')).toHaveLength(2)
+    })
+    const link = wrapper.findAll('.book-page__extra')[1]!
+    expect(link.attributes('href')).toBe('https://example.com/playlist')
+    expect(link.attributes('target')).toBe('_blank')
+    expect(link.attributes('rel')).toBe('noopener noreferrer')
+    expect(link.find('.book-page__extra-kind').text()).toBe('Link externo')
   })
 })

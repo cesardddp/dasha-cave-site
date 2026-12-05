@@ -13,6 +13,7 @@ export function createBooksSchema(sqlite: DatabaseSync) {
       synopsis text not null default '[]',
       age_rating text not null default '',
       details text not null default '[]',
+      extras text not null default '[]',
       accent text not null default '#1a8173',
       secondary_accent text not null default '#00626f',
       glow_accent text not null default '',
@@ -29,6 +30,10 @@ export function createBooksSchema(sqlite: DatabaseSync) {
 
   if (!columns.some(column => column.name === 'glow_accent')) {
     sqlite.exec("alter table books add column glow_accent text not null default ''")
+  }
+
+  if (!columns.some(column => column.name === 'extras')) {
+    sqlite.exec("alter table books add column extras text not null default '[]'")
   }
 
   sqlite.exec(`

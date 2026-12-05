@@ -1,4 +1,4 @@
-import type { Book } from '../../shared/types/book'
+import type { Book, BookExtra } from '../../shared/types/book'
 
 export function slugifyBookTitle(title: string) {
   return title
@@ -28,6 +28,56 @@ function listField(value: unknown, name: string, maximumItems: number, maximumLe
     }
     return item.trim()
   }).filter(Boolean)
+}
+
+const MAX_BOOK_EXTRAS = 12
+
+function normalizeExtras(value: unknown): BookExtra[] {
+  if (value === undefined || value === null) return []
+  if (!Array.isArray(value) || value.length > MAX_BOOK_EXTRAS) {
+    throw createError({ statusCode: 400, message: 'Lista de conteúdos extras inválida' })
+  }
+
+  return value.map((item) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      throw createError({ statusCode: 400, message: 'Conteúdo extra inválido' })
+    }
+
+    const extra = item as Record<string, unknown>
+    const kind = extra.kind === 'link' ? 'link' : 'post'
+    const title = stringField(extra.title, 'extras.title', 180)
+    if (!title) {
+      throw createError({ statusCode: 400, message: 'Todo conteúdo extra precisa de um título' })
+    }
+
+    const postSlug = kind === 'post' ? slugifyBookTitle(stringField(extra.postSlug ?? '', 'extras.postSlug', 120)) : ''
+    const url = kind === 'link' ? stringField(extra.url ?? '', 'extras.url', 2048) : ''
+
+    if (kind === 'post' && !postSlug) {
+      throw createError({ statusCode: 400, message: 'Selecione o post do conteúdo extra' })
+    }
+
+    if (kind === 'link') {
+      let parsed: URL
+      try {
+        parsed = new URL(url)
+      }
+      catch {
+        throw createError({ statusCode: 400, message: 'Informe um link válido para o conteúdo extra' })
+      }
+      if (!['http:', 'https:'].includes(parsed.protocol)) {
+        throw createError({ statusCode: 400, message: 'O link do conteúdo extra deve começar com http' })
+      }
+    }
+
+    return {
+      kind,
+      title,
+      description: stringField(extra.description ?? '', 'extras.description', 600),
+      postSlug: postSlug || null,
+      url: url || null,
+    }
+  })
 }
 
 export function normalizeAmazonUrl(value: unknown) {
@@ -111,6 +161,7 @@ export function normalizeBookInput(value: unknown): Book {
     synopsis: listField(body.synopsis, 'synopsis', 40, 3000),
     ageRating: stringField(body.ageRating ?? '', 'ageRating', 240),
     details: listField(body.details, 'details', 30, 240),
+    extras: normalizeExtras(body.extras),
     accent,
     secondaryAccent,
     glowAccent,

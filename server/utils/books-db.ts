@@ -16,12 +16,18 @@ interface BookRow {
   synopsis: string
   age_rating: string
   details: string
+  extras: string
   accent: string
   secondary_accent: string
   glow_accent: string
 }
 
 let connection: DatabaseSync | undefined
+
+function parseExtras(value: string | null | undefined): Book['extras'] {
+  const parsed = value ? JSON.parse(value) : null
+  return Array.isArray(parsed) ? parsed : []
+}
 
 function decodeBook(row: BookRow): Book {
   return {
@@ -35,6 +41,9 @@ function decodeBook(row: BookRow): Book {
     synopsis: JSON.parse(row.synopsis) as string[],
     ageRating: row.age_rating,
     details: JSON.parse(row.details) as string[],
+    // Bancos criados antes da coluna existir (ou vindos de um dump antigo)
+    // podem trazer `extras` nulo, então normalizamos na leitura.
+    extras: parseExtras(row.extras),
     accent: row.accent,
     secondaryAccent: row.secondary_accent,
     glowAccent: row.glow_accent,
@@ -66,8 +75,8 @@ function database() {
       const insert = sqlite.prepare(`
         insert or ignore into books (
           slug, title, subtitle, amazon_url, image, image_alt,
-          themes, synopsis, age_rating, details, accent, secondary_accent, glow_accent, sort_order, updated_at
-        ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          themes, synopsis, age_rating, details, extras, accent, secondary_accent, glow_accent, sort_order, updated_at
+        ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `)
 
       initialBooks.forEach((book, index) => {
@@ -82,6 +91,7 @@ function database() {
           JSON.stringify(book.synopsis),
           book.ageRating,
           JSON.stringify(book.details),
+          JSON.stringify(book.extras ?? []),
           book.accent,
           book.secondaryAccent,
           book.glowAccent ?? '',
@@ -104,7 +114,7 @@ function database() {
 
 const selectFields = `
   slug, title, subtitle, amazon_url, image, image_alt,
-  themes, synopsis, age_rating, details, accent, secondary_accent, glow_accent
+  themes, synopsis, age_rating, details, extras, accent, secondary_accent, glow_accent
 `
 
 export function listBooks() {
@@ -133,8 +143,8 @@ export function createBook(book: Book) {
   sqlite.prepare(`
     insert into books (
       slug, title, subtitle, amazon_url, image, image_alt,
-      themes, synopsis, age_rating, details, accent, secondary_accent, glow_accent, sort_order, updated_at
-    ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      themes, synopsis, age_rating, details, extras, accent, secondary_accent, glow_accent, sort_order, updated_at
+    ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     book.slug,
     book.title,
@@ -146,6 +156,7 @@ export function createBook(book: Book) {
     JSON.stringify(book.synopsis),
     book.ageRating,
     JSON.stringify(book.details),
+    JSON.stringify(book.extras ?? []),
     book.accent,
     book.secondaryAccent,
     book.glowAccent ?? '',
@@ -160,7 +171,7 @@ export function updateBook(originalSlug: string, book: Book) {
   database().prepare(`
     update books set
       slug = ?, title = ?, subtitle = ?, amazon_url = ?, image = ?, image_alt = ?,
-      themes = ?, synopsis = ?, age_rating = ?, details = ?, accent = ?, secondary_accent = ?, glow_accent = ?, updated_at = ?
+      themes = ?, synopsis = ?, age_rating = ?, details = ?, extras = ?, accent = ?, secondary_accent = ?, glow_accent = ?, updated_at = ?
     where slug = ?
   `).run(
     book.slug,
@@ -173,6 +184,7 @@ export function updateBook(originalSlug: string, book: Book) {
     JSON.stringify(book.synopsis),
     book.ageRating,
     JSON.stringify(book.details),
+    JSON.stringify(book.extras ?? []),
     book.accent,
     book.secondaryAccent,
     book.glowAccent ?? '',

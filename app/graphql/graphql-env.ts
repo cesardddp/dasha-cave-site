@@ -14,30 +14,55 @@ export interface GqlPostSummary {
   description: string
   content: string | null
   image: string | null
+  images: string[]
   badge: string | null
+  type: string
+  bookSlug: string | null
+  imagePosition: string
   publishedAt: string
   author: { name: string, avatar: string | null }
 }
 
+/** Campos de um post, compartilhados por todos os documentos. */
+const POST_FIELDS = /* GraphQL */ `
+  id
+  slug
+  title
+  description
+  content
+  image
+  images
+  badge
+  type
+  bookSlug
+  imagePosition
+  publishedAt
+  author {
+    name
+    avatar
+  }
+`
+
 /** Documentos GraphQL usados pelas páginas. */
 export const PostsQuery = /* GraphQL */ `
-  query Posts {
-    posts {
-      id
-      slug
-      title
-      description
-      content
-      image
-      badge
-      publishedAt
-      author {
-        name
-        avatar
-      }
+  query Posts($type: String, $bookSlug: String) {
+    posts(type: $type, bookSlug: $bookSlug) {
+      ${POST_FIELDS}
     }
   }
 `
+
+export const PostBySlugQuery = /* GraphQL */ `
+  query PostBySlug($slug: String!) {
+    postBySlug(slug: $slug) {
+      ${POST_FIELDS}
+    }
+  }
+`
+
+export interface PostBySlugResult {
+  postBySlug: GqlPostSummary | null
+}
 
 interface GqlResponse<T> {
   data?: T

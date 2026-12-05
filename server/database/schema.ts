@@ -59,7 +59,14 @@ export const posts = sqliteTable(
     description: text('description').notNull(),
     content: text('content').notNull(),
     image: text('image'),
+    images: text('images').notNull().default('[]'),
     badge: text('badge'),
+    // Tipo livre do post ("post", "conteudo-extra-de-livro"…). Filtra a listagem.
+    type: text('type').notNull().default('post'),
+    // Livro relacionado; habilita o filtro por livro na listagem do blog.
+    bookSlug: text('book_slug'),
+    // Onde a imagem aparece em relação ao texto: 'above' ou 'below'.
+    imagePosition: text('image_position').notNull().default('below'),
     publishedAt: text('published_at')
       .notNull()
       .$defaultFn(() => new Date().toISOString()),

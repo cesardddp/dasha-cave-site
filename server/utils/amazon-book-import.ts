@@ -214,6 +214,31 @@ async function fetchAmazonCover(url: string) {
   return readLimitedResponse(response, maximumAmazonImageSize)
 }
 
+export async function downloadAmazonBookCover(value: unknown, title: string) {
+  const amazonUrl = normalizeAmazonUrl(value)
+  const asin = new URL(amazonUrl).pathname.match(/\/dp\/([A-Z0-9]{10})/i)?.[1].toUpperCase()
+  if (!asin) {
+    throw createError({ statusCode: 400, message: 'Não foi possível identificar o ASIN no link' })
+  }
+
+  const markdown = await fetchAmazonPage(asin)
+  const amazonTitle = extractProductTitle(markdown)
+  if (!amazonTitle || /amazon\.com\.br/i.test(amazonTitle) || /^seguir o autor$/i.test(amazonTitle)) {
+    throw createError({
+      statusCode: 502,
+      message: 'Não encontrei os dados do livro na Amazon. Confira o link e tente novamente.',
+    })
+  }
+
+  const { title: importedTitle } = splitProductTitle(amazonTitle)
+  const imageUrl = extractImageUrl(markdown, importedTitle || title)
+  if (!imageUrl) {
+    throw createError({ statusCode: 502, message: `Não encontrei a capa de "${title}" na Amazon` })
+  }
+
+  return await fetchAmazonCover(imageUrl)
+}
+
 export async function importAmazonBook(value: unknown): Promise<AmazonBookImportResult> {
   const amazonUrl = normalizeAmazonUrl(value)
   const asin = new URL(amazonUrl).pathname.match(/\/dp\/([A-Z0-9]{10})/i)?.[1].toUpperCase()

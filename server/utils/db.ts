@@ -138,11 +138,34 @@ async function createTables(db: Database, sqlite: DatabaseSync) {
       description text not null,
       content text not null,
       image text,
+      images text not null default '[]',
       badge text,
+      type text not null default 'post',
+      book_slug text,
+      image_position text not null default 'below',
       published_at text not null,
       author_id integer not null references users (id) on delete cascade
     )
   `)
+
+  const postColumns = sqlite.prepare('pragma table_info(posts)').all()
+  if (!postColumns.some(column => column.name === 'images')) {
+    sqlite.exec("alter table posts add column images text not null default '[]'")
+    // Posts antigos tinham uma única imagem; ela passa a ser a primeira do carrossel.
+    sqlite.exec("update posts set images = json_array(image) where image is not null and image != ''")
+  }
+
+  if (!postColumns.some(column => column.name === 'type')) {
+    sqlite.exec("alter table posts add column type text not null default 'post'")
+  }
+
+  if (!postColumns.some(column => column.name === 'book_slug')) {
+    sqlite.exec('alter table posts add column book_slug text')
+  }
+
+  if (!postColumns.some(column => column.name === 'image_position')) {
+    sqlite.exec("alter table posts add column image_position text not null default 'below'")
+  }
 
   await db.run(sql`
     create table if not exists oauth_accounts (

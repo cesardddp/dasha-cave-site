@@ -1,5 +1,6 @@
 import { posts } from '../../database/schema'
 import { normalizePostInput, uniquePostSlug } from '../../utils/post-input'
+import { postRowValues, selectPosts } from '../../utils/posts'
 import { requireAdminSession } from '../../utils/user-roles'
 
 export default defineEventHandler(async (event) => {
@@ -13,11 +14,13 @@ export default defineEventHandler(async (event) => {
     .insert(posts)
     .values({
       slug,
-      ...values,
+      ...postRowValues(values),
       authorId: user.id,
     })
     .returning({ slug: posts.slug })
 
   setResponseStatus(event, 201)
-  return created
+
+  const [post] = await selectPosts(db, created.slug)
+  return post ?? created
 })

@@ -1,12 +1,21 @@
 <script setup lang="ts">
-defineProps<{
+withDefaults(defineProps<{
   /** `inline` deixa o avatar menor, para ficar ao lado de um título. */
   layout?: 'stacked' | 'inline'
-}>()
+  /** Destino do link do avatar. */
+  to?: string
+}>(), {
+  to: '/sobre',
+})
 </script>
 
 <template>
-  <div class="home-page__portrait-wrap" :class="{ 'home-page__portrait-wrap--inline': layout === 'inline' }">
+  <NuxtLink
+    class="home-page__portrait-wrap"
+    :class="{ 'home-page__portrait-wrap--inline': layout === 'inline' }"
+    :to="to"
+    aria-label="Sobre Dasha Cave"
+  >
     <!-- Placeholder (LQIP) removido: o Google Images pode indexar a versão borrada
          como a imagem principal da busca. Em imagens above-the-fold prefira
          loading="eager" + fetchpriority="high" em vez de :placeholder. -->
@@ -24,7 +33,7 @@ defineProps<{
     <span class="home-page__portrait-bubble home-page__portrait-bubble--right-top" aria-hidden="true" />
     <span class="home-page__portrait-bubble home-page__portrait-bubble--right-middle" aria-hidden="true" />
     <span class="home-page__portrait-bubble home-page__portrait-bubble--right-bottom" aria-hidden="true" />
-  </div>
+  </NuxtLink>
 </template>
 
 <style scoped>
@@ -32,9 +41,23 @@ defineProps<{
   --portrait-bubble-size: 1.65rem;
   --portrait-bubble-icon: 72%;
 
+  display: block;
   position: relative;
   width: min(60vw, 200px);
   margin: 0 auto 1.25rem;
+  border-radius: 50%;
+  text-decoration: none;
+  transition: transform 160ms ease, filter 160ms ease;
+}
+
+.home-page__portrait-wrap:hover {
+  transform: scale(1.03);
+  filter: brightness(1.06);
+}
+
+.home-page__portrait-wrap:focus-visible {
+  outline: 3px solid #00ffaa;
+  outline-offset: 6px;
 }
 
 .home-page__portrait-wrap--inline {

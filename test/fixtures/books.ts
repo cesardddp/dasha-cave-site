@@ -15,7 +15,9 @@ export const booksFixture: Book[] = [
     synopsis: ['Sinopse.'],
     ageRating: '18+',
     details: ['Detalhe'],
+    extras: [],
     accent: '#a21c50',
+    glowAccent: '#a21c50',
     secondaryAccent: '#61113b',
   },
   {
@@ -29,7 +31,9 @@ export const booksFixture: Book[] = [
     synopsis: ['Sinopse.'],
     ageRating: '18+',
     details: ['Detalhe'],
+    extras: [],
     accent: '#1a8173',
+    glowAccent: '#1a8173',
     secondaryAccent: '#00626f',
   },
   {
@@ -43,7 +47,9 @@ export const booksFixture: Book[] = [
     synopsis: ['Sinopse.'],
     ageRating: '18+',
     details: ['Detalhe'],
+    extras: [],
     accent: '#1a8173',
+    glowAccent: '#1a8173',
     secondaryAccent: '#00626f',
   },
   {
@@ -57,7 +63,9 @@ export const booksFixture: Book[] = [
     synopsis: ['Sinopse.'],
     ageRating: '18+',
     details: ['Detalhe'],
+    extras: [],
     accent: '#1a8173',
+    glowAccent: '#1a8173',
     secondaryAccent: '#00626f',
   },
   {
@@ -71,7 +79,9 @@ export const booksFixture: Book[] = [
     synopsis: ['Sinopse.'],
     ageRating: '18+',
     details: ['Detalhe'],
+    extras: [],
     accent: '#1a8173',
+    glowAccent: '#1a8173',
     secondaryAccent: '#00626f',
   },
 ]

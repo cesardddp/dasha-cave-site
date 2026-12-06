@@ -85,6 +85,8 @@ const classes = computed(() => [
 .post-image-frame--small {
   max-width: 12rem;
   margin-inline: 0;
+  margin:auto;
+  margin-bottom: 1rem;
 }
 
 .post-image-frame__blur {

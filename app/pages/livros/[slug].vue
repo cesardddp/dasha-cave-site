@@ -3,12 +3,35 @@ import { computed } from 'vue'
 import type { Book } from '#shared/types/book'
 import { bookExtraPostLink } from '~~/shared/utils/post-types'
 
+interface RelatedPost {
+  slug: string
+  title: string
+  description: string
+}
+
+/** Item exibido em "Conteúdos extras": post do blog ou link externo. */
+interface ExtraEntry {
+  key: string
+  kind: 'post' | 'link'
+  title: string
+  description?: string | null
+  postSlug?: string
+  url?: string
+}
+
 const route = useRoute()
 const router = useRouter()
 const slug = computed(() => String(route.params.slug))
 const { data: book, error } = await useFetch<Book>(
   () => `/api/books/${encodeURIComponent(slug.value)}`,
   { key: () => `book-${slug.value}` },
+)
+
+// Posts do blog associados ao livro viram conteúdo extra automaticamente:
+// basta o post ter o livro no campo opcional.
+const { data: relatedPosts } = await useFetch<RelatedPost[]>(
+  () => `/api/posts?bookSlug=${encodeURIComponent(slug.value)}`,
+  { key: () => `book-posts-${slug.value}`, default: () => [] },
 )
 
 if (error.value && error.value.statusCode !== 404)
@@ -18,6 +41,54 @@ if (import.meta.server && (error.value || !book.value))
   setResponseStatus(404)
 
 const bookUrl = computed(() => absoluteUrl(`/livros/${encodeURIComponent(slug.value)}`))
+
+/**
+ * Lista final de conteúdos extras: primeiro os posts do blog que apontam para
+ * este livro e depois os extras cadastrados no editor. Um extra do tipo post
+ * que já apareceu pela associação é descartado para não duplicar.
+ */
+const extraEntries = computed<ExtraEntry[]>(() => {
+  const entries: ExtraEntry[] = []
+  const seenPostSlugs = new Set<string>()
+
+  for (const post of relatedPosts.value ?? []) {
+    if (!post?.slug || seenPostSlugs.has(post.slug)) continue
+    seenPostSlugs.add(post.slug)
+    entries.push({
+      key: `post-${post.slug}`,
+      kind: 'post',
+      title: post.title,
+      description: post.description,
+      postSlug: post.slug,
+    })
+  }
+
+  for (const [index, extra] of (book.value?.extras ?? []).entries()) {
+    if (extra.kind === 'post') {
+      if (!extra.postSlug || seenPostSlugs.has(extra.postSlug)) continue
+      seenPostSlugs.add(extra.postSlug)
+      entries.push({
+        key: `extra-post-${extra.postSlug}`,
+        kind: 'post',
+        title: extra.title,
+        description: extra.description,
+        postSlug: extra.postSlug,
+      })
+      continue
+    }
+
+    if (!extra.url) continue
+    entries.push({
+      key: `extra-link-${index}`,
+      kind: 'link',
+      title: extra.title,
+      description: extra.description,
+      url: extra.url,
+    })
+  }
+
+  return entries
+})
 
 useSeoMeta({
   title: () => book.value ? `${book.value.title} | Dasha Cave` : 'Livro não encontrado | Dasha Cave',
@@ -118,11 +189,11 @@ function handlePageClick(event: MouseEvent) {
 
         <p v-if="book.ageRating" class="book-page__age-rating">{{ book.ageRating }}</p>
 
-        <!-- Conteúdos extras: um post do blog ou um link externo. -->
-        <section v-if="book.extras?.length" class="book-page__extras" aria-labelledby="book-extras-title">
+        <!-- Conteúdos extras: posts do blog associados ao livro e links externos. -->
+        <section v-if="extraEntries.length" class="book-page__extras" aria-labelledby="book-extras-title">
           <h2 id="book-extras-title" class="book-page__extras-title">Conteúdos extras</h2>
           <ul class="book-page__extras-list">
-            <li v-for="(extra, index) in book.extras" :key="`${extra.kind}-${index}`">
+            <li v-for="extra in extraEntries" :key="extra.key">
               <NuxtLink
                 v-if="extra.kind === 'post' && extra.postSlug"
                 class="book-page__extra"
@@ -133,7 +204,7 @@ function handlePageClick(event: MouseEvent) {
                 <span v-if="extra.description" class="book-page__extra-description">{{ extra.description }}</span>
               </NuxtLink>
               <a
-                v-else-if="extra.kind === 'link' && extra.url"
+                v-else-if="extra.url"
                 class="book-page__extra"
                 :href="extra.url"
                 target="_blank"

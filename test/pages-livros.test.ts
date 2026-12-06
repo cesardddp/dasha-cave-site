@@ -50,6 +50,10 @@ const bookWithExtras = {
 }
 registerEndpoint('/api/books/trick-me', () => bookWithExtras)
 
+// Posts associados ao livro: a página consulta /api/posts?bookSlug=<slug>.
+let relatedPosts: Record<string, unknown>[] = []
+registerEndpoint('/api/posts', () => relatedPosts)
+
 describe('página Livros', () => {
   beforeEach(() => {
     window.localStorage.clear()
@@ -302,6 +306,11 @@ describe('página de livro', () => {
 })
 
 describe('página de livro (conteúdos extras)', () => {
+  beforeEach(() => {
+    relatedPosts = []
+    clearNuxtData()
+  })
+
   it('não mostra a seção quando o livro não tem extras', async () => {
     const wrapper = await mountSuspended(BookPage, { route: '/livros/la-calamita' })
 
@@ -343,5 +352,40 @@ describe('página de livro (conteúdos extras)', () => {
     expect(link.attributes('target')).toBe('_blank')
     expect(link.attributes('rel')).toBe('noopener noreferrer')
     expect(link.find('.book-page__extra-kind').text()).toBe('Link externo')
+  })
+
+  it('considera conteúdo extra os posts associados ao livro', async () => {
+    relatedPosts = [
+      {
+        slug: 'zen-do-python',
+        title: 'Zen do Python',
+        description: 'Um post ligado ao livro.',
+      },
+    ]
+
+    const wrapper = await mountSuspended(BookPage, { route: '/livros/la-calamita' })
+
+    await vi.waitFor(() => {
+      expect(wrapper.findAll('.book-page__extra')).toHaveLength(1)
+    })
+    const post = wrapper.find('.book-page__extra')
+    expect(post.attributes('href')).toBe(
+      '/blog?tipo=conteudo-extra-de-livro&filtro-livro=la-calamita#post-zen-do-python',
+    )
+    expect(post.find('.book-page__extra-title').text()).toBe('Zen do Python')
+  })
+
+  it('não duplica o post quando ele também está configurado como extra', async () => {
+    relatedPosts = [{ slug: 'extra-do-trick-me', title: 'Capítulo bônus', description: '' }]
+
+    const wrapper = await mountSuspended(BookPage, { route: '/livros/trick-me' })
+
+    await vi.waitFor(() => {
+      expect(wrapper.findAll('.book-page__extra')).toHaveLength(2)
+    })
+    expect(wrapper.findAll('.book-page__extra-kind').map(node => node.text())).toEqual([
+      'Post do blog',
+      'Link externo',
+    ])
   })
 })

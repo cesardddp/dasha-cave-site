@@ -489,7 +489,9 @@ async function deleteBook() {
             </button>
           </div>
           <p class="book-editor__extras-hint">
-            Cada extra pode apontar para um post do blog ou para um link externo.
+            Posts do blog que têm este livro no campo opcional "Livro" já aparecem
+            automaticamente como conteúdo extra. Aqui você cadastra links externos e
+            pode destacar posts com um título próprio.
           </p>
 
           <p v-if="!draft.extras.length" class="book-editor__extras-empty">

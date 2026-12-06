@@ -141,10 +141,9 @@ const overlayState = ref<OverlayState>('auto')
 
 // A descrição se mostra sozinha ao abrir o carrossel e a cada troca de livro.
 // A capa fica sozinha por um instante, depois a ficha entra por cima aos
-// poucos e se recolhe. Assim o usuário vê onde ela fica sem depender de
-// passar o mouse ou clicar.
+// poucos e permanece até o usuário clicar ou rolar. Assim o usuário vê onde
+// ela fica sem depender de passar o mouse ou clicar.
 const PEEK_REVEAL_DELAY = 700
-const PEEK_DURATION = 3000
 const peekActive = ref(false)
 // Durante a espera inicial a capa fica sozinha: a ficha ainda não é visível.
 const peekRevealed = ref(false)
@@ -154,22 +153,19 @@ const peekRevealed = ref(false)
 const descriptionVisible = computed(
   () => overlayState.value === 'open' || peekRevealed.value,
 )
-let peekTimer: ReturnType<typeof setTimeout> | undefined
 let peekRevealTimer: ReturnType<typeof setTimeout> | undefined
 
 function stopPeek() {
   peekActive.value = false
   peekRevealed.value = false
-  if (peekTimer) {
-    clearTimeout(peekTimer)
-    peekTimer = undefined
-  }
   if (peekRevealTimer) {
     clearTimeout(peekRevealTimer)
     peekRevealTimer = undefined
   }
 }
 
+// A ficha revelada sozinha permanece visível até o usuário interagir: só o
+// clique ou a rolagem a recolhem, nunca o tempo.
 async function playPeek() {
   stopPeek()
   await nextTick()
@@ -178,9 +174,6 @@ async function playPeek() {
     peekRevealed.value = true
     peekRevealTimer = undefined
   }, PEEK_REVEAL_DELAY)
-  peekTimer = setTimeout(() => {
-    stopPeek()
-  }, PEEK_DURATION)
 }
 
 watch([view, carouselIndex], () => {

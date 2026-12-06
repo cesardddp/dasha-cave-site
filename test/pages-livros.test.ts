@@ -202,7 +202,7 @@ describe('visualizações do catálogo', () => {
     expect(overlay().classes()).toContain('home-page__carousel-overlay--auto')
   })
 
-  it('mostra a descrição sozinha por um instante ao abrir e a cada troca de livro', async () => {
+  it('mantém a descrição sozinha visível até o usuário interagir', async () => {
     vi.useFakeTimers()
     try {
       const wrapper = await selectView('Carrossel')
@@ -210,11 +210,11 @@ describe('visualizações do catálogo', () => {
 
       expect(overlay().classes()).toContain('home-page__carousel-overlay--peek')
 
-      // O aviso se recolhe sozinho depois do fade.
-      await vi.advanceTimersByTimeAsync(3500)
-      expect(overlay().classes()).not.toContain('home-page__carousel-overlay--peek')
+      // O aviso não se recolhe sozinho: só a interação o dispensa.
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(overlay().classes()).toContain('home-page__carousel-overlay--peek')
 
-      // Trocar de livro mostra a ficha de novo.
+      // Trocar de livro mantém a ficha visível, já revelada.
       await wrapper.findAll('.home-page__carousel-slide--next .home-page__carousel-cover')[0]!
         .trigger('click')
       expect(overlay().classes()).toContain('home-page__carousel-overlay--peek')

@@ -93,7 +93,7 @@ describe('atualização administrativa de capas', () => {
     expect((await api({ method: 'POST', body: { force: false } })).status).toBe(401)
   })
 
-  it('devolve JSON do progresso e não relança um lote já concluído', async () => {
+  it('inclui Ange no progresso e não relança um lote já concluído', async () => {
     const cookie = await createAdminSession()
 
     const initial = await api({ cookie })
@@ -112,10 +112,10 @@ describe('atualização administrativa de capas', () => {
         insert into books (slug, title, amazon_url, updated_at)
         values (?, ?, ?, ?)
       `).run('ange', 'Ange', 'https://www.amazon.com.br/dp/B000000001', new Date().toISOString())
-      const targetSlugs = db.prepare('select slug from books where slug != ?').all('ange') as { slug: string }[]
+      const targetSlugs = db.prepare('select slug from books').all() as { slug: string }[]
       const insert = db.prepare('insert into books_meta (key, value) values (?, ?) on conflict(key) do update set value = excluded.value')
       targetSlugs.forEach(({ slug }) => insert.run(`amazon_cover_refresh_v1:${slug}`, 'done'))
-      insert.run('amazon_cover_refresh_except_ange_v1', 'done')
+      insert.run('amazon_cover_refresh_all_books_v2', 'done')
     }
     finally {
       db.close()
@@ -124,10 +124,11 @@ describe('atualização administrativa de capas', () => {
     const completed = await api({ cookie })
     expect(completed.status).toBe(200)
     expect(completed.data.books.some((book: { slug: string, status: string }) =>
-      book.slug === 'ange' && book.status === 'excluded',
+      book.slug === 'ange' && book.status === 'completed',
     )).toBe(true)
     expect(completed.data.status).toBe('completed')
     expect(completed.data.completed).toBe(completed.data.total)
+    expect(completed.data.excluded).toEqual([])
 
     const start = await api({
       method: 'POST',

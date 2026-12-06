@@ -8,7 +8,7 @@ import { saveBookImage } from './book-images'
 import { listBooks } from './books-db'
 
 const markerPrefix = 'amazon_cover_refresh_v1:'
-const completionKey = 'amazon_cover_refresh_except_ange_v1'
+const completionKey = 'amazon_cover_refresh_all_books_v2'
 const staleRunMilliseconds = 2 * 60 * 1000
 
 interface RefreshBook {
@@ -58,20 +58,6 @@ function isDone(value: string | undefined) {
   return readStoredState(value).status === 'done'
 }
 
-function normalizeIdentifier(value: string) {
-  return value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-}
-
-function isExcluded(book: RefreshBook) {
-  return normalizeIdentifier(book.slug) === 'ange'
-    || normalizeIdentifier(book.title) === 'ange'
-}
-
 function readBooks(sqlite: DatabaseSync) {
   return sqlite.prepare(`
     select slug, title, amazon_url as amazonUrl, image
@@ -101,25 +87,22 @@ function getState(sqlite: DatabaseSync, books = readBooks(sqlite)) {
   const readMarker = sqlite.prepare('select value from books_meta where key = ?')
   const batchState = readStoredState(readMarker.get(completionKey)?.value)
   const bookStates = books.map((book) => {
-    const excluded = isExcluded(book)
     const stored = readStoredState(readMarker.get(`${markerPrefix}${book.slug}`)?.value)
     return {
       slug: book.slug,
       title: book.title,
-      status: excluded
-        ? 'excluded'
-        : stored.status === 'done'
-          ? 'completed'
-          : stored.status === 'failed'
-            ? 'failed'
-            : 'pending',
+      status: stored.status === 'done'
+        ? 'completed'
+        : stored.status === 'failed'
+          ? 'failed'
+          : 'pending',
       image: book.image,
       updatedAt: stored.updatedAt ?? stored.completedAt,
       error: stored.status === 'failed' ? stored.error : undefined,
     }
   })
 
-  const targets = bookStates.filter(book => book.status !== 'excluded')
+  const targets = bookStates
   const completed = targets.filter(book => book.status === 'completed').length
   const pending = targets.filter(book => book.status === 'pending').length
   const failed = targets.filter(book => book.status === 'failed').length
@@ -147,7 +130,7 @@ function getState(sqlite: DatabaseSync, books = readBooks(sqlite)) {
     completed,
     pending,
     failed,
-    excluded: bookStates.filter(book => book.status === 'excluded').map(book => book.slug),
+    excluded: [],
     books: bookStates,
   }
 }
@@ -263,9 +246,9 @@ export function startAmazonBookCoverRefresh(force: boolean) {
   let transactionOpen = false
 
   try {
-    books = readBooks(sqlite).filter(book => !isExcluded(book))
+    books = readBooks(sqlite)
     if (books.length === 0) {
-      throw createError({ statusCode: 409, message: 'Nenhum livro elegível encontrado; Ange é excluído' })
+      throw createError({ statusCode: 409, message: 'Nenhum livro encontrado para atualizar' })
     }
     books.forEach(book => normalizeAmazonUrl(book.amazonUrl))
 

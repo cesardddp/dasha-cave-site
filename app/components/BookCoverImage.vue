@@ -47,7 +47,7 @@ const loading = computed(() => (props.eager ? 'eager' : 'lazy'))
   min-height: 12rem;
   place-items: center;
   border: 1px dashed rgb(255 255 255 / 55%);
-  border-radius: 0.75rem;
+  border-radius: 0;
   color: rgb(255 255 255 / 75%);
   font-size: 0.8rem;
 }

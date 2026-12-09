@@ -211,7 +211,7 @@ function goBack() {
 .post {
   border: 1px solid rgb(255 255 255 / 10%);
   border-radius: 14px;
-  background: rgb(6 8 9 / 55%);
+  background: rgb(6 9 8);
   padding: 1.5rem 1.25rem 1rem;
 }
 

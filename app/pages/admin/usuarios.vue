@@ -29,6 +29,45 @@ const busyId = ref<number | null>(null)
 const passwordTargetId = ref<number | null>(null)
 const newPassword = ref('')
 
+const roleOptions: { value: ManagedUserRole, label: string }[] = [
+  { value: 'commenter', label: 'Comentador' },
+  { value: 'admin', label: 'Administrador' },
+]
+
+function validateAccount(state: typeof draft) {
+  const errors: { name: string, message: string }[] = []
+  const name = state.name.trim()
+  const email = state.email.trim()
+  const password = state.password.trim()
+
+  if (!name)
+    errors.push({ name: 'name', message: 'Informe o nome.' })
+  else if (name.length < 2 || name.length > 100)
+    errors.push({ name: 'name', message: 'O nome deve ter entre 2 e 100 caracteres.' })
+
+  if (!email)
+    errors.push({ name: 'email', message: 'Informe o e-mail.' })
+  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254)
+    errors.push({ name: 'email', message: 'Informe um e-mail válido.' })
+
+  if (password && (password.length < 8 || password.length > 128))
+    errors.push({ name: 'password', message: 'A senha deve ter entre 8 e 128 caracteres.' })
+
+  return errors
+}
+
+function validatePassword(value: string) {
+  const errors: { name: string, message: string }[] = []
+  const password = value.trim()
+
+  if (!password)
+    errors.push({ name: 'newPassword', message: 'Informe a nova senha.' })
+  else if (password.length < 8 || password.length > 128)
+    errors.push({ name: 'newPassword', message: 'A senha deve ter entre 8 e 128 caracteres.' })
+
+  return errors
+}
+
 const filteredAccounts = computed(() => {
   const term = query.value.trim().toLowerCase()
   if (!term)
@@ -192,37 +231,34 @@ function formatDate(value: string) {
       <h2 id="create-account-title">
         Nova conta
       </h2>
-      <form class="user-admin__create-form" @submit.prevent="createAccount">
-        <label>
-          Nome
-          <input v-model="draft.name" minlength="2" maxlength="100" autocomplete="off" required>
-        </label>
-        <label>
-          E-mail
-          <input v-model="draft.email" type="email" maxlength="254" autocomplete="off" required>
-        </label>
-        <label>
-          Senha (deixe em branco para gerar)
-          <input
+      <UForm
+        class="user-admin__create-form"
+        :state="draft"
+        :validate="validateAccount"
+        @submit="createAccount"
+      >
+        <UFormField label="Nome" name="name" required>
+          <UInput v-model="draft.name" class="w-full" maxlength="100" autocomplete="off" />
+        </UFormField>
+        <UFormField label="E-mail" name="email" required>
+          <UInput v-model="draft.email" class="w-full" type="email" maxlength="254" autocomplete="off" />
+        </UFormField>
+        <UFormField label="Senha" name="password" hint="em branco = gerar">
+          <UInput
             v-model="draft.password"
-            type="text"
-            minlength="8"
+            class="w-full"
             maxlength="128"
             autocomplete="off"
             placeholder="Mínimo de 8 caracteres"
-          >
-        </label>
-        <label>
-          Perfil
-          <select v-model="draft.role">
-            <option value="commenter">Comentador</option>
-            <option value="admin">Administrador</option>
-          </select>
-        </label>
-        <button type="submit" :disabled="creating">
+          />
+        </UFormField>
+        <UFormField label="Perfil" name="role">
+          <USelect v-model="draft.role" :items="roleOptions" class="w-full" />
+        </UFormField>
+        <UButton type="submit" :loading="creating" class="justify-center">
           {{ creating ? 'Criando…' : 'Criar conta' }}
-        </button>
-      </form>
+        </UButton>
+      </UForm>
     </section>
 
     <section class="user-admin__panel" aria-labelledby="account-list-title">
@@ -230,10 +266,14 @@ function formatDate(value: string) {
         <h2 id="account-list-title">
           Contas
         </h2>
-        <label class="user-admin__search">
-          <span>Buscar</span>
-          <input v-model="query" type="search" placeholder="Nome ou e-mail" autocomplete="off">
-        </label>
+        <UInput
+          v-model="query"
+          class="user-admin__search"
+          icon="i-lucide-search"
+          placeholder="Nome ou e-mail"
+          autocomplete="off"
+          aria-label="Buscar conta"
+        />
       </div>
 
       <p v-if="!filteredAccounts.length" class="user-admin__empty">
@@ -268,35 +308,47 @@ function formatDate(value: string) {
               {{ account.role === 'admin' ? 'Administrador' : 'Comentador' }}
             </span>
 
-            <button
+            <UButton
               v-if="account.role === 'admin'"
               type="button"
+              size="sm"
+              color="neutral"
+              variant="soft"
               :disabled="busyId === account.id || account.isConfigAdmin"
               :title="account.isConfigAdmin ? 'Definido pela configuração do servidor' : undefined"
               @click="changeRole(account, 'commenter')"
             >
               Tornar comentador
-            </button>
-            <button
+            </UButton>
+            <UButton
               v-else
               type="button"
+              size="sm"
+              color="neutral"
+              variant="soft"
               :disabled="busyId === account.id"
               @click="changeRole(account, 'admin')"
             >
               Tornar administrador
-            </button>
+            </UButton>
 
-            <button
+            <UButton
               type="button"
+              size="sm"
+              color="neutral"
+              variant="ghost"
               :disabled="busyId === account.id"
               @click="startPasswordReset(account)"
             >
               {{ passwordTargetId === account.id ? 'Cancelar senha' : 'Redefinir senha' }}
-            </button>
+            </UButton>
 
-            <button
+            <UButton
               class="user-admin__danger"
               type="button"
+              size="sm"
+              color="error"
+              variant="ghost"
               :disabled="busyId === account.id || account.isConfigAdmin || account.id === user?.id"
               :title="account.isConfigAdmin
                 ? 'Definido pela configuração do servidor'
@@ -304,29 +356,23 @@ function formatDate(value: string) {
               @click="removeAccount(account)"
             >
               Excluir
-            </button>
+            </UButton>
           </div>
 
-          <form
+          <UForm
             v-if="passwordTargetId === account.id"
             class="user-admin__password-form"
-            @submit.prevent="submitPasswordReset(account)"
+            :state="{ newPassword }"
+            :validate="state => validatePassword(state.newPassword)"
+            @submit="submitPasswordReset(account)"
           >
-            <label>
-              Nova senha para {{ account.name }}
-              <input
-                v-model="newPassword"
-                type="text"
-                minlength="8"
-                maxlength="128"
-                autocomplete="off"
-                required
-              >
-            </label>
-            <button type="submit" :disabled="busyId === account.id">
+            <UFormField :label="`Nova senha para ${account.name}`" name="newPassword" required>
+              <UInput v-model="newPassword" class="w-full" maxlength="128" autocomplete="off" />
+            </UFormField>
+            <UButton type="submit" size="sm" :loading="busyId === account.id">
               Salvar senha
-            </button>
-          </form>
+            </UButton>
+          </UForm>
         </li>
       </ul>
     </section>
@@ -407,72 +453,13 @@ function formatDate(value: string) {
 
 .user-admin__create-form {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  align-items: end;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  align-items: start;
   gap: 0.75rem;
 }
 
-.user-admin__create-form label,
-.user-admin__password-form label,
-.user-admin__search {
-  display: grid;
-  gap: 0.4rem;
-  color: rgb(255 255 255 / 75%);
-  font-size: 0.8rem;
-}
-
-.user-admin input,
-.user-admin select {
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  min-height: 42px;
-  padding: 0.65rem 0.8rem;
-  border: 1px solid rgb(255 255 255 / 28%);
-  border-radius: 0.55rem;
-  background: rgb(0 0 0 / 30%);
-  color: #fff;
-  font: inherit;
-}
-
-.user-admin select {
-  padding-right: 2rem;
-  appearance: none;
-  background-image: linear-gradient(45deg, transparent 50%, #00ffaa 50%),
-    linear-gradient(135deg, #00ffaa 50%, transparent 50%);
-  background-position: calc(100% - 18px) 50%, calc(100% - 13px) 50%;
-  background-repeat: no-repeat;
-  background-size: 5px 5px, 5px 5px;
-}
-
-.user-admin button {
-  min-height: 42px;
-  padding: 0.6rem 1rem;
-  border: 1px solid rgb(112 230 218 / 45%);
-  border-radius: 0.65rem;
-  background: linear-gradient(135deg, #0f382a, #1b2622);
-  color: #00ffaa;
-  cursor: pointer;
-  font: inherit;
-  font-weight: 700;
-}
-
-.user-admin button:disabled {
-  cursor: not-allowed;
-  opacity: 0.45;
-}
-
-.user-admin button:focus-visible,
-.user-admin input:focus-visible,
-.user-admin select:focus-visible {
-  outline: 3px solid #fff;
-  outline-offset: 2px;
-}
-
-.user-admin .user-admin__danger {
-  border-color: rgb(255 105 105 / 55%);
-  background: rgb(110 20 24 / 50%);
-  color: #ffb6b6;
+.user-admin__create-form > :last-child {
+  align-self: end;
 }
 
 .user-admin__list-heading {
@@ -582,12 +569,6 @@ function formatDate(value: string) {
   gap: 0.45rem;
 }
 
-.user-admin__row-actions button {
-  min-height: 36px;
-  padding: 0.4rem 0.7rem;
-  font-size: 0.78rem;
-}
-
 .user-admin__badge {
   padding: 0.2rem 0.55rem;
   border: 1px solid rgb(255 255 255 / 22%);
@@ -613,7 +594,7 @@ function formatDate(value: string) {
   border-top: 1px solid rgb(255 255 255 / 10%);
 }
 
-.user-admin__password-form label {
+.user-admin__password-form > :first-child {
   flex: 1 1 240px;
 }
 

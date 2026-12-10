@@ -466,7 +466,7 @@ function handleSlideClick(index: number) {
   margin-top: 0.2rem;
   padding: 0.35rem 0.75rem;
   border: 1px solid color-mix(in srgb, var(--book-accent) 75%, transparent);
-  border-radius: 100vmax;
+  border-radius: 0.5vmax;
   color: #fff;
   font-size: 0.78rem;
   text-decoration: none;

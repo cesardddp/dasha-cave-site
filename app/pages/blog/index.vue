@@ -1208,7 +1208,7 @@ useHead({
 
 .feed__post {
   border: 1px solid rgb(255 255 255 / 10%);
-  border-radius: 14px;
+  border-radius: 1vmax;
   background: rgb(6 9 8);
   padding: 1.25rem 1.25rem 1rem;
 }

@@ -620,7 +620,7 @@ function extraPostLink(extra: BookExtra, bookSlug: string) {
   width: min(100%, 320px);
   margin: 0.5rem auto;
   border: 1px solid color-mix(in srgb, var(--book-accent) 70%, transparent);
-  border-radius: 25px;
+  border-radius: 1vmax;
   transition: transform 0.2s ease, background 0.2s ease;
 }
 
@@ -922,7 +922,7 @@ function extraPostLink(extra: BookExtra, bookSlug: string) {
 .home-page__carousel-cta {
   align-self: flex-start;
   padding: 0.55rem 1.1rem;
-  border-radius: 999px;
+  border-radius: .5vmax;
   font-size: 0.85rem;
   font-weight: 700;
   text-decoration: none;
@@ -975,7 +975,7 @@ function extraPostLink(extra: BookExtra, bookSlug: string) {
   gap: 0.9rem;
   padding: 1rem;
   border: 1px solid color-mix(in srgb, var(--book-accent) 50%, transparent);
-  border-radius: 1rem;
+  border-radius: 1vmax;
   background: color-mix(in srgb, var(--book-accent) 10%, #080808);
 }
 

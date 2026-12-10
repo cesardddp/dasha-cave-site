@@ -121,7 +121,7 @@ const {
 .post-carousel__viewport {
   position: relative;
   overflow: hidden;
-  border-radius: 10px;
+  border-radius: .5vmax;
   touch-action: pan-y;
   /* Mesmo formato do resto do blog: quadrado e com largura máxima. */
   width: 100%;

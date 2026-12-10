@@ -110,7 +110,7 @@ const isBlogAnchor = computed(() => props.blogTo.startsWith('#'))
   gap: 0.25rem;
   padding: 0 0.35rem;
   border: 1px solid rgb(112 230 218 / 45%);
-  border-radius: 999px;
+  border-radius: 1vmax;
   background: linear-gradient(135deg, #0f382a 0%, #1b2622 100%);
   box-shadow: 0 2px 8px rgb(0 0 0 / 30%);
   color: #00ffaa;

@@ -275,7 +275,7 @@ function handlePageClick(event: MouseEvent) {
   grid-template-columns: minmax(260px, 0.85fr) minmax(0, 1.15fr);
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--book-accent) 65%, #fff);
-  border-radius: 1.5rem;
+  border-radius: 1vmax;
   background: rgb(10 11 12 / 88%);
   box-shadow: 0 20px 60px rgb(0 0 0 / 45%);
 }
@@ -301,7 +301,7 @@ function handlePageClick(event: MouseEvent) {
   max-width: 390px;
   height: auto;
   max-height: 530px;
-  border-radius: 1rem;
+  border-radius: .5vmax;
   box-shadow: 0 18px 40px rgb(0 0 0 / 60%);
   object-fit: contain;
 }
@@ -375,7 +375,7 @@ function handlePageClick(event: MouseEvent) {
 .book-page__details li {
   padding: 0.55rem 0.7rem;
   border: 1px solid rgb(255 255 255 / 12%);
-  border-radius: 0.6rem;
+  border-radius: .5vmax;
   background: rgb(255 255 255 / 4%);
   color: rgb(255 255 255 / 78%);
   font-size: 0.82rem;
@@ -421,7 +421,7 @@ function handlePageClick(event: MouseEvent) {
   gap: 0.2rem;
   padding: 0.75rem 0.9rem;
   border: 1px solid color-mix(in srgb, var(--book-accent) 55%, #fff);
-  border-radius: 0.75rem;
+  border-radius: .5vmax;
   background: rgb(255 255 255 / 4%);
   color: #fff;
   text-decoration: none;
@@ -462,7 +462,7 @@ a.book-page__extra:focus-visible {
   justify-content: center;
   padding: 0.75rem 1.25rem;
   border: 1px solid #fff;
-  border-radius: 999px;
+  border-radius: 1vmax;
   background: linear-gradient(135deg, var(--book-accent), var(--book-glow-accent));
   color: #fff;
   font-weight: 800;
@@ -501,8 +501,7 @@ a.book-page__extra:focus-visible {
     min-height: 48px;
     margin: 0;
     padding: 0.75rem 1rem;
-    border: 1px solid rgb(255 255 255 / 35%);
-    border-radius: 999px;
+    border-radius: 2vmax;
     background: rgb(10 11 12 / 96%);
     box-shadow: 0 8px 24px rgb(0 0 0 / 45%);
   }

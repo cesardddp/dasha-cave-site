@@ -889,7 +889,7 @@ useHead({
 .blog-filters {
   display: flex;
   flex-wrap: nowrap;
-  align-items: center;
+  align-items: end;
   gap: 0.6rem 1rem;
   margin-bottom: 1.75rem;
 }
@@ -928,7 +928,7 @@ useHead({
   padding: 0;
   border: 1px solid rgb(255 255 255 / 14%);
   border-radius: 50%;
-  background: rgb(6 8 9 / 70%);
+  background: var(--ui-primary);
   color: rgb(255 255 255 / 75%);
   font-size: 0.9rem;
   line-height: 1;
@@ -983,13 +983,27 @@ useHead({
 .blog-filters__book {
   display: flex;
   order: 2;
-  align-items: center;
+  flex-direction: column;
+  align-items: start;
   gap: 0.45rem;
   margin-left: auto;
   font-size: 0.7rem;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: rgb(255 255 255 / 60%);
+}
+
+@media (max-width: 768px) {
+  .blog-filters {
+    flex-direction: column-reverse;
+  }
+  .blog-filters__book {
+    flex-direction: row;
+    align-items: center;
+  }
+  .blog-filters__types{
+    width: 100%;
+  }
 }
 
 .blog-filters__book select {

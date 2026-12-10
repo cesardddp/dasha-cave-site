@@ -620,7 +620,7 @@ function extraPostLink(extra: BookExtra, bookSlug: string) {
   width: min(100%, 320px);
   margin: 0.5rem auto;
   border: 1px solid color-mix(in srgb, var(--book-accent) 70%, transparent);
-  border-radius: 1vmax;
+  border-radius: .5vmax;
   transition: transform 0.2s ease, background 0.2s ease;
 }
 
@@ -975,7 +975,7 @@ function extraPostLink(extra: BookExtra, bookSlug: string) {
   gap: 0.9rem;
   padding: 1rem;
   border: 1px solid color-mix(in srgb, var(--book-accent) 50%, transparent);
-  border-radius: 1vmax;
+  border-radius: .5vmax;
   background: color-mix(in srgb, var(--book-accent) 10%, #080808);
 }
 

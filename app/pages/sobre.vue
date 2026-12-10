@@ -23,29 +23,29 @@ useHead({
 
     <section class="sobre-bio" aria-label="Sobre Dasha Cave">
       <h2><strong class="sobre-bio__highlight">
-          Escritore de mundos sombrios e romances 🗝️
+          Escritore de mundos sombrios e romances
           <br>
-          Entre o horror, o queer e o belo 🏳️‍⚧️🏳️‍🌈
+          Entre o horror, o queer e o belo 🗝️🏳️‍⚧️🏳️‍🌈
         </strong>
       </h2>
       <p>
-        
+
         {{ description }}
       </p>
 
-       <HomeProfileLinks
-      v-if="true"
-      flush
-      :show-portrait="false"
-      blog-to="/blog"
-    />
-        <BlogBookCarousel />
+      <HomeProfileLinks class="home-profile-links" v-if="true" flush :show-portrait="false" blog-to="/blog" />
+      <BlogBookCarousel />
 
     </section>
   </main>
 </template>
 
 <style scoped>
+.home-profile-links {
+  margin-top: 1rem;
+  margin-bottom: 1rem;
+}
+
 .sobre-page {
   box-sizing: border-box;
   width: min(100%, 680px);

@@ -5,7 +5,9 @@ export default defineNuxtConfig({
   css: ['~/assets/css/main.css'],
   app: {
     head: {
-      htmlAttrs: { lang: 'pt-BR' },
+      // O site é escuro por padrão; a classe `dark` faz os componentes do
+      // Nuxt UI usarem a paleta escura em vez da clara.
+      htmlAttrs: { lang: 'pt-BR', class: 'dark' },
       title: 'Dasha Cave', // default fallback title
       
       meta: [

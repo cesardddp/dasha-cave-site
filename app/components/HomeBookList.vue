@@ -620,9 +620,8 @@ function extraPostLink(extra: BookExtra, bookSlug: string) {
   width: min(100%, 320px);
   margin: 0.5rem auto;
   border: 1px solid color-mix(in srgb, var(--book-accent) 70%, transparent);
-  border-radius: 25px;
-  box-shadow: 0 4px 15px rgb(0 0 0 / 35%);
-  transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+  border-radius: .5vmax;
+  transition: transform 0.2s ease, background 0.2s ease;
 }
 
 .home-page__image-link {
@@ -663,7 +662,7 @@ function extraPostLink(extra: BookExtra, bookSlug: string) {
   min-height: 12rem;
   place-items: center;
   border: 1px dashed rgb(255 255 255 / 55%);
-  border-radius: 0.75rem;
+  border-radius: 0;
   color: rgb(255 255 255 / 75%);
   font-size: 0.8rem;
 }
@@ -780,7 +779,6 @@ function extraPostLink(extra: BookExtra, bookSlug: string) {
   isolation: isolate;
   border-color: color-mix(in srgb, var(--book-accent) 70%, transparent);
   background: linear-gradient(135deg, var(--book-accent), var(--book-glow-accent));
-  box-shadow: 0 4px 15px rgb(0 0 0 / 55%), 0 0 12px color-mix(in srgb, var(--book-accent) 30%, transparent);
 }
 
 .home-page__image-afrodite-ri::before {
@@ -805,7 +803,6 @@ function extraPostLink(extra: BookExtra, bookSlug: string) {
   isolation: isolate;
   border-color: color-mix(in srgb, var(--book-accent) 70%, transparent);
   background: linear-gradient(135deg, var(--book-accent), var(--book-glow-accent));
-  box-shadow: 0 4px 15px rgb(0 0 0 / 55%), 0 0 12px color-mix(in srgb, var(--book-accent) 30%, transparent);
 }
 
 .home-page__image-parque::before {
@@ -829,7 +826,6 @@ function extraPostLink(extra: BookExtra, bookSlug: string) {
 .home-page__image-link--eu-fui {
   border-color: color-mix(in srgb, var(--book-accent) 75%, transparent);
   background: linear-gradient(145deg, var(--book-accent), var(--book-glow-accent));
-  box-shadow: 0 4px 15px rgb(0 0 0 / 35%);
 }
 
 .home-page__image-link--eu-fui:hover {
@@ -839,14 +835,12 @@ function extraPostLink(extra: BookExtra, bookSlug: string) {
     color-mix(in srgb, var(--book-accent) 75%, #fff),
     color-mix(in srgb, var(--book-glow-accent) 80%, #080808)
   );
-  box-shadow: 0 0 18px color-mix(in srgb, var(--book-accent) 55%, transparent);
 }
 
 .home-page__image-link--trick-me {
   isolation: isolate;
   border-color: color-mix(in srgb, var(--book-accent) 70%, transparent);
   background: linear-gradient(135deg, var(--book-accent), var(--book-glow-accent));
-  box-shadow: 0 4px 15px rgb(0 0 0 / 55%), 0 0 12px color-mix(in srgb, var(--book-accent) 30%, transparent);
 }
 
 .home-page__image-link--trick-me::before {
@@ -874,25 +868,21 @@ function extraPostLink(extra: BookExtra, bookSlug: string) {
 .home-page__image-la-calamita:hover {
   border-color: color-mix(in srgb, var(--book-accent) 75%, #fff);
   background: linear-gradient(135deg, var(--book-accent), var(--book-glow-accent));
-  box-shadow: 0 0 15px color-mix(in srgb, var(--book-accent) 45%, transparent);
 }
 
 .home-page__image-afrodite-ri:hover {
   border-color: color-mix(in srgb, var(--book-accent) 75%, #fff);
   background: linear-gradient(135deg, var(--book-accent), var(--book-glow-accent));
-  box-shadow: 0 0 18px color-mix(in srgb, var(--book-accent) 55%, transparent);
 }
 
 .home-page__image-parque:hover {
   border-color: color-mix(in srgb, var(--book-accent) 75%, #fff);
   background: linear-gradient(135deg, var(--book-accent), var(--book-glow-accent));
-  box-shadow: 0 0 18px color-mix(in srgb, var(--book-accent) 55%, transparent);
 }
 
 .home-page__image-link--trick-me:hover {
   border-color: color-mix(in srgb, var(--book-accent) 75%, #fff);
   background: linear-gradient(135deg, var(--book-accent), var(--book-glow-accent));
-  box-shadow: 0 0 18px color-mix(in srgb, var(--book-accent) 55%, transparent);
 }
 
 .home-page__image-link:focus-visible {
@@ -932,18 +922,33 @@ function extraPostLink(extra: BookExtra, bookSlug: string) {
 .home-page__carousel-cta {
   align-self: flex-start;
   padding: 0.55rem 1.1rem;
-  border: 1px solid #00ffaa;
-  border-radius: 999px;
-  color: #00ffaa;
+  border-radius: .5vmax;
   font-size: 0.85rem;
   font-weight: 700;
   text-decoration: none;
-  transition: background 0.2s ease, color 0.2s ease;
+  transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
 }
 
-.home-page__list-cta:hover,
-.home-page__carousel-cta:hover {
+.home-page__list-cta {
+  border: 1px solid #00ffaa;
+  background: #06110d;
+  color: #00ffaa;
+}
+
+.home-page__list-cta:hover {
   background: #00ffaa;
+  color: #06110d;
+}
+
+.home-page__carousel-cta {
+  border: 1px solid color-mix(in srgb, var(--book-accent) 80%, transparent);
+  background: color-mix(in srgb, var(--book-accent) 18%, #06110d);
+  color: color-mix(in srgb, var(--book-accent) 70%, #ffffff);
+}
+
+.home-page__carousel-cta:hover {
+  border-color: var(--book-accent);
+  background: color-mix(in srgb, var(--book-accent) 85%, #080808);
   color: #06110d;
 }
 
@@ -970,7 +975,7 @@ function extraPostLink(extra: BookExtra, bookSlug: string) {
   gap: 0.9rem;
   padding: 1rem;
   border: 1px solid color-mix(in srgb, var(--book-accent) 50%, transparent);
-  border-radius: 1rem;
+  border-radius: .5vmax;
   background: color-mix(in srgb, var(--book-accent) 10%, #080808);
 }
 
@@ -984,7 +989,7 @@ function extraPostLink(extra: BookExtra, bookSlug: string) {
   display: block;
   width: 100%;
   height: auto;
-  border-radius: 0.5rem;
+  border-radius: 0;
 }
 
 .home-page__list-body {
@@ -1114,7 +1119,7 @@ function extraPostLink(extra: BookExtra, bookSlug: string) {
   overflow: hidden;
   padding: 0;
   border: 1px solid color-mix(in srgb, var(--book-accent) calc(var(--slide-border-strength, 70) * 1%), transparent);
-  border-radius: 0.7rem;
+  border-radius: 0;
   background: rgb(0 0 0 / 35%);
   box-shadow: 0 var(--slide-glow-offset, 8px) var(--slide-glow-blur, 22px) color-mix(in srgb, var(--book-glow-accent) calc(var(--slide-glow-strength, 55) * 1%), transparent);
   color: inherit;
@@ -1137,8 +1142,8 @@ function extraPostLink(extra: BookExtra, bookSlug: string) {
 
 .home-page__carousel-cover--active {
   border-color: color-mix(in srgb, var(--book-accent) 90%, transparent);
-  border-radius: 1rem;
-  background: transparent;
+  border-radius: 0;
+  background: rgb(0 0 0 / 35%);
   cursor: pointer;
 }
 

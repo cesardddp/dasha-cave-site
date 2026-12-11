@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mockNuxtImport, mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
+import { enableAutoUnmount } from '@vue/test-utils'
 import { ref } from 'vue'
 
 import BlogIndexPage from '~/pages/blog/index.vue'
@@ -348,15 +349,46 @@ describe('página Blog (carrossel de livros)', () => {
   })
 })
 
-describe('página Blog (compositor inline)', () => {
-  it('mostra o compositor para administradores', async () => {
+describe('página Blog (compositor em modal)', () => {
+  // O conteúdo do UModal é teleportado para o body; sem desmontar o wrapper o
+  // modal de um teste vaza aberto para os seguintes.
+  enableAutoUnmount(afterEach)
+
+  beforeEach(() => {
     session.loggedIn.value = true
     session.user.value = { name: 'Dasha', role: 'admin' }
+    feedPosts = [zenPost]
+    clearNuxtData('blog-posts')
+  })
 
+  // UModal mantém o conteúdo montado (v-show) ao fechar, então "visível"
+  // significa data-state="open" no DialogContent.
+  function composer() {
+    return document.querySelector('.composer')
+  }
+
+  function composerVisible() {
+    return composer()?.closest('[data-slot="content"]')?.getAttribute('data-state') === 'open'
+  }
+
+  function composerButton(label: string) {
+    return [...(composer()?.querySelectorAll('.composer__actions button') ?? [])]
+      .find(button => button.textContent?.includes(label))
+  }
+
+  function titleInput() {
+    return composer()?.querySelector('input') as HTMLInputElement | null
+  }
+
+  function modalTitle() {
+    return composer()?.closest('[data-slot="content"]')
+      ?.querySelector('[data-slot="title"]')?.textContent?.trim()
+  }
+
+  it('mostra o botão de novo post para administradores', async () => {
     const wrapper = await mountSuspended(BlogIndexPage)
 
-    expect(wrapper.find('.composer').exists()).toBe(true)
-    expect(wrapper.find('.composer__title').text()).toBe('Novo post')
+    expect(wrapper.find('.blog-posts__toolbar button').text()).toContain('Novo post')
   })
 
   it('esconde o compositor de visitantes anônimos', async () => {
@@ -365,7 +397,7 @@ describe('página Blog (compositor inline)', () => {
 
     const wrapper = await mountSuspended(BlogIndexPage)
 
-    expect(wrapper.find('.composer').exists()).toBe(false)
+    expect(wrapper.find('.blog-posts__toolbar').exists()).toBe(false)
   })
 
   it('esconde o compositor de quem está logado sem papel de admin', async () => {
@@ -374,7 +406,55 @@ describe('página Blog (compositor inline)', () => {
 
     const wrapper = await mountSuspended(BlogIndexPage)
 
-    expect(wrapper.find('.composer').exists()).toBe(false)
+    expect(wrapper.find('.blog-posts__toolbar').exists()).toBe(false)
+  })
+
+  // Fechar o modal de edição por qualquer caminho (Cancelar, X, Esc) precisa
+  // limpar o rascunho e o estado "em edição" do post.
+  it('reseta o estado de edição ao fechar o modal', async () => {
+    const wrapper = await mountSuspended(BlogIndexPage, { route: '/blog?editar=zen-do-python' })
+
+    await vi.waitFor(() => {
+      expect(composerVisible()).toBe(true)
+    })
+    expect(titleInput()?.value).toBe('Zen do Python')
+    expect(modalTitle()).toBe('Editar post')
+
+    composerButton('Cancelar')!.click()
+    await vi.waitFor(() => {
+      expect(composerVisible()).toBe(false)
+    })
+
+    // Reabrir como novo post não pode trazer o conteúdo do post editado.
+    await wrapper.find('.blog-posts__toolbar button').trigger('click')
+    await vi.waitFor(() => {
+      expect(composerVisible()).toBe(true)
+    })
+    expect(titleInput()?.value).toBe('')
+    expect(modalTitle()).toBe('Novo post')
+  })
+
+  it('libera o item "Editar post" do menu depois de fechar o modal', async () => {
+    const wrapper = await mountSuspended(BlogIndexPage, { route: '/blog?editar=zen-do-python' })
+
+    await vi.waitFor(() => {
+      expect(composerVisible()).toBe(true)
+    })
+
+    composerButton('Cancelar')!.click()
+    await vi.waitFor(() => {
+      expect(composerVisible()).toBe(false)
+    })
+
+    await wrapper.find('.post-menu__trigger').trigger('click')
+
+    const editItem = await vi.waitFor(() => {
+      const item = [...document.querySelectorAll('[role="menuitem"]')]
+        .find(element => element.textContent?.includes('Editar post'))
+      expect(item).toBeTruthy()
+      return item!
+    })
+    expect(editItem.getAttribute('aria-disabled')).toBeNull()
   })
 })
 
@@ -391,18 +471,34 @@ describe('página Blog (imagem do post)', () => {
     clearNuxtData('blog-posts')
   })
 
-  // O compositor agora sempre mostra o editor de imagens (upload, bucket e
-  // lista), porque o post pode ter várias imagens e virar carrossel.
+  // O compositor vive num modal teleportado para o body: abrir + expandir
+  // "Mais opções" é pré-requisito para os controles de imagem existirem.
+  async function openComposer() {
+    const wrapper = await mountSuspended(BlogIndexPage)
+
+    await wrapper.find('.blog-posts__toolbar button').trigger('click')
+    await vi.waitFor(() => {
+      expect(document.querySelector('.composer')).not.toBeNull()
+    })
+
+    const advanced = [...document.querySelectorAll('button')]
+      .find(button => button.textContent?.includes('Mais opções'))
+    advanced!.click()
+    await vi.waitFor(() => {
+      expect(document.querySelector('.composer__image')).not.toBeNull()
+    })
+
+    return wrapper
+  }
+
   it('mostra os controles de imagem do post no compositor', async () => {
     registerEndpoint('/api/posts/images', () => postImages)
 
-    const wrapper = await mountSuspended(BlogIndexPage)
+    await openComposer()
 
-    expect(wrapper.find('.composer').exists()).toBe(true)
-    expect(wrapper.find('.composer__image').exists()).toBe(true)
-    expect(wrapper.find('.composer__image-upload input[type="file"]').exists()).toBe(true)
-    expect(wrapper.findAll('button')
-      .some(button => button.text().includes('bucket'))).toBe(true)
+    expect(document.querySelector('.composer__image-upload input[type="file"]')).not.toBeNull()
+    expect([...document.querySelectorAll('button')]
+      .some(button => button.textContent?.includes('bucket'))).toBe(true)
   })
 
   it('continua exibindo a imagem já salva no post publicado', async () => {
@@ -462,12 +558,14 @@ describe('página Blog (imagem do post)', () => {
   })
 
   it('oferece a escolha de posição da imagem no compositor', async () => {
-    const wrapper = await mountSuspended(BlogIndexPage)
+    await openComposer()
 
-    const select = wrapper.findAll('select')
-      .find(item => item.text().includes('Acima do texto'))
-    expect(select).toBeTruthy()
-    expect(select!.text()).toContain('Abaixo do texto')
+    const triggers = [...document.querySelectorAll('button')]
+      .filter(button => ['Acima do texto', 'Abaixo do texto']
+        .some(label => button.textContent?.includes(label)))
+
+    expect(triggers.length).toBeGreaterThan(0)
+    expect(triggers.some(button => button.textContent?.includes('Abaixo do texto'))).toBe(true)
   })
 })
 

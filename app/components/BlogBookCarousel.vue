@@ -358,7 +358,7 @@ function handleSlideClick(index: number) {
   aspect-ratio: 300 / 430;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--book-accent) calc(var(--slide-border-strength, 70) * 1%), transparent);
-  border-radius: 10px;
+  border-radius: 0;
   background: rgb(0 0 0 / 35%);
   box-shadow: 0 var(--slide-glow-offset, 8px) var(--slide-glow-blur, 22px) color-mix(in srgb, var(--book-glow-accent) calc(var(--slide-glow-strength, 55) * 1%), transparent);
   transition: border-color 320ms ease, box-shadow 320ms ease;
@@ -398,7 +398,7 @@ function handleSlideClick(index: number) {
   place-items: center;
   width: 2.2rem;
   height: 2.2rem;
-  border-radius: 50%;
+  border-radius: 0;
   background: rgb(6 8 9 / 45%);
   color: #fff;
   font-size: 1.4rem;
@@ -466,7 +466,7 @@ function handleSlideClick(index: number) {
   margin-top: 0.2rem;
   padding: 0.35rem 0.75rem;
   border: 1px solid color-mix(in srgb, var(--book-accent) 75%, transparent);
-  border-radius: 999px;
+  border-radius: 0.5vmax;
   color: #fff;
   font-size: 0.78rem;
   text-decoration: none;

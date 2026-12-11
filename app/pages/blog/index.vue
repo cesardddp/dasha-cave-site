@@ -69,6 +69,25 @@ const bookOptions = computed(() =>
 // fica sempre disponível (quando existem livros cadastrados).
 const showBookFilter = computed(() => bookOptions.value.length > 0)
 
+const imagePositionOptions = POST_IMAGE_POSITIONS.map(position => ({
+  value: position,
+  label: POST_IMAGE_POSITION_LABELS[position],
+}))
+
+// USelect não aceita item com value '' (reka-ui lança erro), então o "nenhum
+// livro" usa um sentinela mapeado para string vazia no rascunho.
+const NO_BOOK = 'none'
+const bookSelectItems = computed(() => [
+  { value: NO_BOOK, label: 'Nenhum' },
+  ...bookOptions.value,
+])
+const bookSelectValue = computed({
+  get: () => draft.bookSlug || NO_BOOK,
+  set: (value: string) => {
+    draft.bookSlug = value === NO_BOOK ? '' : value
+  },
+})
+
 function selectType(type: string) {
   filterType.value = filterType.value === type ? '' : type
 }
@@ -178,7 +197,8 @@ const draftBadges = computed(() => parseBadges(draft.badge))
 const submitting = ref(false)
 const composerError = ref('')
 const editingSlug = ref<string | null>(null)
-const composerRef = ref<HTMLElement | null>(null)
+const composerOpen = ref(false)
+const showAdvanced = ref(false)
 
 // Imagens do post: upload próprio ou reaproveitamento do bucket, igual ao
 // editor de livros. A lista vira carrossel na leitura quando tem 2+ imagens.
@@ -271,11 +291,32 @@ function togglePostImage(image: PostImageAsset) {
   else addDraftImage(image.url)
 }
 
-const canSubmit = computed(() =>
-  !submitting.value
-  && draft.title.trim().length > 0
-  && draft.content.trim().length > 0,
-)
+function validateComposer(state: Partial<typeof draft>) {
+  const errors: { name: string, message: string }[] = []
+  if (!state.title?.trim()) errors.push({ name: 'title', message: 'Informe um título.' })
+  else if (state.title.trim().length > 160) errors.push({ name: 'title', message: 'Use no máximo 160 caracteres.' })
+  if (!state.content?.trim()) errors.push({ name: 'content', message: 'Escreva o conteúdo do post.' })
+  if (state.description && state.description.length > 300) errors.push({ name: 'description', message: 'Use no máximo 300 caracteres.' })
+  if ((state.images?.length ?? 0) > MAX_POST_IMAGES) errors.push({ name: 'images', message: `Use no máximo ${MAX_POST_IMAGES} imagens.` })
+  return errors
+}
+
+function openComposer() {
+  composerError.value = ''
+  composerOpen.value = true
+}
+
+function closeComposer() {
+  composerOpen.value = false
+}
+
+// Fechar o modal por qualquer caminho (botão, X, Esc, clique fora) precisa
+// limpar o rascunho e o slug em edição, senão o post continua "em edição".
+watch(composerOpen, (open) => {
+  if (open) return
+  showAdvanced.value = false
+  resetDraft()
+})
 
 function resetDraft() {
   Object.assign(draft, {
@@ -294,7 +335,6 @@ function resetDraft() {
 }
 
 async function submitPost() {
-  if (!canSubmit.value) return
   submitting.value = true
   composerError.value = ''
 
@@ -317,7 +357,7 @@ async function submitPost() {
     else {
       await $fetch('/api/posts', { method: 'POST', body })
     }
-    resetDraft()
+    closeComposer()
     await refreshAllPosts()
   }
   catch (error) {
@@ -355,7 +395,7 @@ function startEditing(post: {
   })
   editingSlug.value = post.slug
   composerError.value = ''
-  composerRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  composerOpen.value = true
 }
 
 function startEditingBySlug(slug: string) {
@@ -530,178 +570,208 @@ useHead({
     </nav>
 
     <div id="postagens" class="blog-posts">
-      <section v-if="isAdmin" ref="composerRef" class="composer" aria-label="Novo post">
-        <h2 class="composer__title">
-          {{ editingSlug ? 'Editar post' : 'Novo post' }}
-        </h2>
+      <div v-if="isAdmin" class="blog-posts__toolbar">
+        <UButton icon="i-lucide-plus" @click="openComposer">
+          Novo post
+        </UButton>
+      </div>
 
-        <UInput v-model="draft.title" placeholder="Título" class="composer__field" />
-        <UInput v-model="draft.description" placeholder="Descrição curta (opcional)" class="composer__field" />
-        <UTextarea v-model="draft.content" :rows="6" placeholder="Conteúdo em Markdown…" class="composer__field" />
-        <UInput
-          v-model="draft.badge"
-          placeholder="Badges separados por espaço (opcional)"
-          class="composer__field"
-        />
-        <p v-if="draftBadges.length" class="composer__badges">
-          <span v-for="badge in draftBadges" :key="badge" class="feed__badge">{{ badge }}</span>
-        </p>
+      <UModal
+        v-if="isAdmin"
+        v-model:open="composerOpen"
+        :title="editingSlug ? 'Editar post' : 'Novo post'"
+        :description="editingSlug ? 'Atualize o conteúdo e salve as alterações.' : 'Preencha o essencial e publique.'"
+      >
+        <template #body>
+          <UForm :state="draft" :validate="validateComposer" class="composer" @submit="submitPost">
+            <UFormField label="Título" name="title" required>
+              <UInput v-model="draft.title" placeholder="Título do post" class="w-full" />
+            </UFormField>
 
-        <div class="composer__meta">
-          <label class="composer__meta-field">
-            <span>Tipo</span>
-            <input
-              v-model="draft.type"
-              list="composer-post-types"
-              placeholder="post, conteudo-extra-de-livro…"
-            >
-            <datalist id="composer-post-types">
-              <option value="post" />
-              <option :value="BOOK_EXTRA_POST_TYPE" />
-              <option v-for="option in typeOptions" :key="option.value" :value="option.value">
-                {{ option.label }}
-              </option>
-            </datalist>
-          </label>
+            <UFormField label="Conteúdo" name="content" required>
+              <UTextarea
+                v-model="draft.content"
+                :rows="4"
+                placeholder="Conteúdo em Markdown…"
+                class="w-full"
+              />
+            </UFormField>
 
-          <label class="composer__meta-field">
-            <span>Posição da imagem</span>
-            <select v-model="draft.imagePosition">
-              <option
-                v-for="position in POST_IMAGE_POSITIONS"
-                :key="position"
-                :value="position"
+            <UFormField label="Descrição curta" name="description" hint="opcional">
+              <UInput
+                v-model="draft.description"
+                placeholder="Resumo exibido no feed"
+                class="w-full"
+              />
+            </UFormField>
+
+            <UCollapsible v-model:open="showAdvanced">
+              <UButton
+                color="neutral"
+                variant="ghost"
+                size="sm"
+                icon="i-lucide-sliders-horizontal"
+                :trailing-icon="showAdvanced ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
+                class="justify-start"
               >
-                {{ POST_IMAGE_POSITION_LABELS[position] }}
-              </option>
-            </select>
-          </label>
+                {{ showAdvanced ? 'Menos opções' : 'Mais opções' }}
+              </UButton>
 
-          <label class="composer__meta-field">
-            <span>Livro (opcional)</span>
-            <select v-model="draft.bookSlug">
-              <option value="">Nenhum</option>
-              <option v-for="book in bookOptions" :key="book.value" :value="book.value">
-                {{ book.label }}
-              </option>
-            </select>
-          </label>
-        </div>
+              <template #content>
+                <div class="composer__advanced">
+                  <UFormField label="Badges" name="badge" hint="opcional">
+                    <UInput
+                      v-model="draft.badge"
+                      placeholder="Badges separados por espaço"
+                      class="w-full"
+                    />
+                  </UFormField>
+                  <p v-if="draftBadges.length" class="composer__badges">
+                    <span v-for="badge in draftBadges" :key="badge" class="feed__badge">{{ badge }}</span>
+                  </p>
 
-        <div class="composer__image">
-          <div class="composer__image-head">
-            <span>Imagens do post ({{ draft.images.length }}/{{ MAX_POST_IMAGES }})</span>
-            <span class="composer__image-hint">Duas ou mais viram carrossel no feed.</span>
-          </div>
+                  <div class="composer__meta">
+                    <UFormField label="Tipo" name="type">
+                      <UInputMenu
+                        v-model="draft.type"
+                        mode="autocomplete"
+                        :items="typeOptions"
+                        placeholder="post, conteudo-extra-de-livro…"
+                        class="w-full"
+                      />
+                    </UFormField>
 
-          <div class="composer__image-add">
-            <UInput
-              v-model="imageUrlDraft"
-              placeholder="URL da imagem"
-              class="composer__field"
-              @keyup.enter="addImageByUrl"
-            />
-            <UButton color="neutral" variant="outline" size="sm" @click="addImageByUrl">
-              Adicionar
-            </UButton>
-          </div>
+                    <UFormField label="Posição da imagem" name="imagePosition">
+                      <USelect
+                        v-model="draft.imagePosition"
+                        :items="imagePositionOptions"
+                        class="w-full"
+                      />
+                    </UFormField>
 
-          <label class="composer__image-upload">
-            <span>Enviar imagem (JPEG, PNG ou WebP, até 5 MB)</span>
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              multiple
-              :disabled="uploadingImage"
-              @change="uploadImage"
-            >
-          </label>
+                    <UFormField label="Livro" name="bookSlug" hint="opcional">
+                      <USelect v-model="bookSelectValue" :items="bookSelectItems" class="w-full" />
+                    </UFormField>
+                  </div>
 
-          <UButton
-            color="neutral"
-            variant="outline"
-            size="sm"
-            :aria-expanded="imageBucketOpen"
-            aria-controls="post-image-bucket"
-            :disabled="bucketLoading"
-            @click="toggleImageBucket"
-          >
-            {{ imageBucketOpen ? 'Fechar bucket de imagens' : 'Escolher imagem do bucket' }}
-          </UButton>
+                  <div class="composer__image">
+                    <div class="composer__image-head">
+                      <span>Imagens do post ({{ draft.images.length }}/{{ MAX_POST_IMAGES }})</span>
+                      <span class="composer__image-hint">Duas ou mais viram carrossel no feed.</span>
+                    </div>
 
-          <ul v-if="draft.images.length" class="composer__image-list">
-            <li
-              v-for="(image, index) in draft.images"
-              :key="image"
-              class="composer__image-preview"
-            >
-              <img :src="image" :alt="`Imagem ${index + 1} do post`">
-              <div class="composer__image-preview-info">
-                <code>{{ image }}</code>
-                <UButton color="neutral" variant="ghost" size="xs" @click="removeDraftImage(index)">
-                  Remover
-                </UButton>
-              </div>
-            </li>
-          </ul>
+                    <div class="composer__image-add">
+                      <UInput
+                        v-model="imageUrlDraft"
+                        placeholder="URL da imagem"
+                        class="w-full"
+                        @keyup.enter="addImageByUrl"
+                      />
+                      <UButton color="neutral" variant="outline" size="sm" @click="addImageByUrl">
+                        Adicionar
+                      </UButton>
+                    </div>
 
-          <p v-if="uploadingImage" class="composer__image-status" role="status">
-            Enviando imagem…
-          </p>
+                    <label class="composer__image-upload">
+                      <span>Enviar imagem (JPEG, PNG ou WebP, até 5 MB)</span>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        multiple
+                        :disabled="uploadingImage"
+                        @change="uploadImage"
+                      >
+                    </label>
 
-          <section
-            v-if="imageBucketOpen"
-            id="post-image-bucket"
-            class="composer__image-bucket"
-            aria-label="Bucket de imagens de posts"
-          >
-            <p v-if="bucketLoading" role="status">
-              Carregando imagens…
+                    <UButton
+                      color="neutral"
+                      variant="outline"
+                      size="sm"
+                      :aria-expanded="imageBucketOpen"
+                      aria-controls="post-image-bucket"
+                      :disabled="bucketLoading"
+                      @click="toggleImageBucket"
+                    >
+                      {{ imageBucketOpen ? 'Fechar bucket de imagens' : 'Escolher imagem do bucket' }}
+                    </UButton>
+
+                    <ul v-if="draft.images.length" class="composer__image-list">
+                      <li
+                        v-for="(image, index) in draft.images"
+                        :key="image"
+                        class="composer__image-preview"
+                      >
+                        <img :src="image" :alt="`Imagem ${index + 1} do post`">
+                        <div class="composer__image-preview-info">
+                          <code>{{ image }}</code>
+                          <UButton
+                            color="neutral"
+                            variant="ghost"
+                            size="xs"
+                            @click="removeDraftImage(index)"
+                          >
+                            Remover
+                          </UButton>
+                        </div>
+                      </li>
+                    </ul>
+
+                    <p v-if="uploadingImage" class="composer__image-status" role="status">
+                      Enviando imagem…
+                    </p>
+
+                    <section
+                      v-if="imageBucketOpen"
+                      id="post-image-bucket"
+                      class="composer__image-bucket"
+                      aria-label="Bucket de imagens de posts"
+                    >
+                      <p v-if="bucketLoading" role="status">
+                        Carregando imagens…
+                      </p>
+                      <p v-else-if="!imageAssets.length">
+                        Ainda não há imagens. Envie uma imagem para começar.
+                      </p>
+                      <div v-else class="composer__image-grid">
+                        <button
+                          v-for="image in imageAssets"
+                          :key="image.filename"
+                          type="button"
+                          class="composer__image-option"
+                          :class="{ 'composer__image-option--active': draft.images.includes(image.url) }"
+                          :aria-label="`Selecionar ${image.filename}`"
+                          :aria-pressed="draft.images.includes(image.url)"
+                          @click="togglePostImage(image)"
+                        >
+                          <img :src="image.url" :alt="image.filename" loading="lazy">
+                          <span>{{ image.filename }}</span>
+                        </button>
+                      </div>
+                    </section>
+                  </div>
+                </div>
+              </template>
+            </UCollapsible>
+
+            <p v-if="imageError" class="composer__error">
+              {{ imageError }}
             </p>
-            <p v-else-if="!imageAssets.length">
-              Ainda não há imagens. Envie uma imagem para começar.
+
+            <p v-if="composerError" class="composer__error">
+              {{ composerError }}
             </p>
-            <div v-else class="composer__image-grid">
-              <button
-                v-for="image in imageAssets"
-                :key="image.filename"
-                type="button"
-                class="composer__image-option"
-                :class="{ 'composer__image-option--active': draft.images.includes(image.url) }"
-                :aria-label="`Selecionar ${image.filename}`"
-                :aria-pressed="draft.images.includes(image.url)"
-                @click="togglePostImage(image)"
-              >
-                <img :src="image.url" :alt="image.filename" loading="lazy">
-                <span>{{ image.filename }}</span>
-              </button>
+
+            <div class="composer__actions">
+              <UButton type="submit" :loading="submitting">
+                {{ editingSlug ? 'Salvar alterações' : 'Publicar' }}
+              </UButton>
+              <UButton color="neutral" variant="ghost" :disabled="submitting" @click="closeComposer">
+                Cancelar
+              </UButton>
             </div>
-          </section>
-        </div>
-
-        <p v-if="imageError" class="composer__error">
-          {{ imageError }}
-        </p>
-
-        <p v-if="composerError" class="composer__error">
-          {{ composerError }}
-        </p>
-
-        <div class="composer__actions">
-          <UButton :disabled="!canSubmit" :loading="submitting" @click="submitPost">
-            {{ editingSlug ? 'Salvar alterações' : 'Publicar' }}
-          </UButton>
-          <UButton
-            v-if="editingSlug"
-            color="neutral"
-            variant="ghost"
-            :disabled="submitting"
-            @click="resetDraft"
-          >
-            Cancelar edição
-          </UButton>
-        </div>
-      </section>
+          </UForm>
+        </template>
+      </UModal>
 
       <p v-if="status === 'pending'" class="blog-page__empty">
         Carregando posts…
@@ -815,16 +885,20 @@ useHead({
   color: rgb(255 255 255 / 70%);
 }
 
-/* Filtros do topo: seletor de livro à direita e, abaixo, a faixa de tipos. */
+/* Filtros do topo: faixa de tipos e seletor de livro na mesma linha. */
 .blog-filters {
-  display: grid;
-  gap: 0.6rem;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: end;
+  gap: 0.6rem 1rem;
   margin-bottom: 1.75rem;
 }
 
 /* A faixa de tipos ocupa uma única linha: rola na horizontal em vez de quebrar. */
 .blog-filters__types {
   display: flex;
+  flex: 1 1 0;
+  order: 1;
   align-items: center;
   gap: 0.35rem;
   min-width: 0;
@@ -854,7 +928,7 @@ useHead({
   padding: 0;
   border: 1px solid rgb(255 255 255 / 14%);
   border-radius: 50%;
-  background: rgb(6 8 9 / 70%);
+  background: var(--ui-primary);
   color: rgb(255 255 255 / 75%);
   font-size: 0.9rem;
   line-height: 1;
@@ -907,13 +981,29 @@ useHead({
 }
 
 .blog-filters__book {
-  display: grid;
-  gap: 0.3rem;
-  justify-self: end;
+  display: flex;
+  order: 2;
+  flex-direction: column;
+  align-items: start;
+  gap: 0.45rem;
+  margin-left: auto;
   font-size: 0.7rem;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: rgb(255 255 255 / 60%);
+}
+
+@media (max-width: 768px) {
+  .blog-filters {
+    flex-direction: column-reverse;
+  }
+  .blog-filters__book {
+    flex-direction: row;
+    align-items: center;
+  }
+  .blog-filters__types{
+    width: 100%;
+  }
 }
 
 .blog-filters__book select {
@@ -932,25 +1022,21 @@ useHead({
   outline-offset: 2px;
 }
 
+.blog-posts__toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 1rem;
+}
+
 .composer {
   display: grid;
   gap: 0.75rem;
-  padding: 1.25rem;
-  border: 1px solid rgb(255 255 255 / 10%);
-  border-radius: 14px;
-  background: rgb(6 8 9 / 55%);
-  margin-bottom: 1.5rem;
 }
 
-.composer__title {
-  font-size: 0.85rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  opacity: 0.6;
-}
-
-.composer__field {
-  width: 100%;
+.composer__advanced {
+  display: grid;
+  gap: 0.75rem;
+  padding-top: 0.75rem;
 }
 
 .composer__badges {
@@ -974,36 +1060,8 @@ useHead({
 
 .composer__meta {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 0.65rem;
-}
-
-.composer__meta-field {
-  display: grid;
-  gap: 0.3rem;
-  font-size: 0.7rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: rgb(255 255 255 / 60%);
-}
-
-.composer__meta-field input,
-.composer__meta-field select {
-  width: 100%;
-  padding: 0.45rem 0.6rem;
-  border: 1px solid rgb(255 255 255 / 14%);
-  border-radius: 10px;
-  background: rgb(6 8 9 / 70%);
-  color: #fff;
-  font-size: 0.85rem;
-  text-transform: none;
-  letter-spacing: normal;
-}
-
-.composer__meta-field input:focus-visible,
-.composer__meta-field select:focus-visible {
-  outline: 2px solid #00ffaa;
-  outline-offset: 2px;
 }
 
 .composer__image-head {
@@ -1150,8 +1208,8 @@ useHead({
 
 .feed__post {
   border: 1px solid rgb(255 255 255 / 10%);
-  border-radius: 14px;
-  background: rgb(6 8 9 / 55%);
+  border-radius: 1vmax;
+  background: rgb(6 9 8);
   padding: 1.25rem 1.25rem 1rem;
 }
 

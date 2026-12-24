@@ -286,6 +286,16 @@ describe('página Blog (carrossel de livros)', () => {
     expect(wrapper.find('.book-carousel__synopsis').text()).toBe('Sinopse.')
   })
 
+  it('oculta o aviso de pré-venda sem esconder o livro do carrossel', async () => {
+    const wrapper = await mountSuspended(BlogIndexPage)
+
+    const activeCover = wrapper.find('.book-carousel__slide--active .book-carousel__cover')
+    expect(activeCover.attributes('href')).toBe('/livros/eu-fui-uma-boa-garota')
+    expect(activeCover.attributes('aria-label')).toBe('Conheça Eu Fui uma Boa Garota?')
+    expect(wrapper.find('.book-carousel__kicker').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('Pré-venda')
+  })
+
   it('centraliza o livro lateral ao clicar na capa dele, sem abrir o livro', async () => {
     const wrapper = await mountSuspended(BlogIndexPage)
 

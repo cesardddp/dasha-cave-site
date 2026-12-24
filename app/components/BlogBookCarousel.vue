@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { NuxtLink } from '#components'
 import type { Book } from '#shared/types/book'
+import {
+  isBookPreorderHidden,
+  visibleBookSubtitle,
+} from '~~/shared/utils/book-visibility'
 import { useCarousel } from '~/composables/useCarousel'
 
 const props = defineProps<{
@@ -79,7 +83,7 @@ function bookImageAlt(book: Book) {
 }
 
 function bookAriaLabel(book: Book) {
-  return book.slug === 'eu-fui-uma-boa-garota'
+  return book.slug === 'eu-fui-uma-boa-garota' && !isBookPreorderHidden(book.slug)
     ? 'Conheça Eu Fui uma Boa Garota?, em pré-venda e lançamento'
     : `Conheça ${book.title}`
 }
@@ -241,8 +245,8 @@ function handleSlideClick(index: number) {
           class="book-carousel__info"
           aria-live="polite"
         >
-          <p class="book-carousel__kicker">
-            {{ activeBook.subtitle }}
+          <p v-if="visibleBookSubtitle(activeBook)" class="book-carousel__kicker">
+            {{ visibleBookSubtitle(activeBook) }}
           </p>
           <h3 class="book-carousel__book-title">
             {{ activeBook.title }}

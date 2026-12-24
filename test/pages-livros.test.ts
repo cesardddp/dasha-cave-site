@@ -27,6 +27,7 @@ async function readHead() {
 // backend, então mockamos a REDE e deixamos o useFetch real consumir.
 registerEndpoint('/api/books', () => booksFixture)
 registerEndpoint('/api/books/la-calamita', () => booksFixture[2])
+registerEndpoint('/api/books/eu-fui-uma-boa-garota', () => booksFixture[0])
 
 // Livro com conteúdos extras: um post do blog e um link externo.
 const bookWithExtras = {
@@ -74,6 +75,36 @@ describe('página Livros', () => {
     expect(hrefs).toContain('/livros/la-calamita')
     expect(hrefs).toContain('/livros/afrodite')
     expect(hrefs).toContain('/livros/o-parque-dos-pecados')
+  })
+
+  it('oculta os avisos de pré-venda sem tirar o livro da estante', async () => {
+    window.localStorage.setItem('livros:view', 'estante')
+    const wrapper = await mountSuspended(LivrosPage)
+
+    expect(wrapper.findAll('.home-page__launch-badge')).toHaveLength(0)
+    expect(wrapper.findAll('a[href="/livros/eu-fui-uma-boa-garota"]')).toHaveLength(2)
+    expect(wrapper.text()).not.toContain('Pré-venda')
+  })
+
+  it('oculta o detalhe de pré-venda no carrossel e mantém os demais detalhes', async () => {
+    window.localStorage.setItem('livros:view', 'carrossel')
+    const wrapper = await mountSuspended(LivrosPage)
+
+    expect(wrapper.find('.home-page__carousel-title').text()).toBe('Eu Fui uma Boa Garota?')
+    expect(wrapper.find('.home-page__carousel-details').text()).toBe('Detalhe')
+    expect(wrapper.find('.home-page__carousel-cta').attributes('href'))
+      .toBe('/livros/eu-fui-uma-boa-garota')
+    expect(wrapper.text()).not.toContain('Pré-venda')
+  })
+
+  it('oculta os detalhes de pré-venda na ficha e mantém o livro e a compra acessíveis', async () => {
+    const wrapper = await mountSuspended(BookPage, { route: '/livros/eu-fui-uma-boa-garota' })
+
+    expect(wrapper.find('.book-page__title').text()).toBe('Eu Fui uma Boa Garota?')
+    expect(wrapper.find('.book-page__details').text()).toBe('Detalhe')
+    expect(wrapper.text()).not.toContain('Pré-venda')
+    expect(wrapper.find('.book-page__amazon').attributes('href'))
+      .toBe('https://example.com/eu-fui-uma-boa-garota')
   })
 
   it('exibe textos alternativos nas imagens (acessibilidade)', async () => {

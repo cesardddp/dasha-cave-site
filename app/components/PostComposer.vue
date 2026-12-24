@@ -24,12 +24,15 @@ const {
   draft,
   composerOpen,
   editingSlug,
+  hasDraft,
+  draftStorageError,
   composerError,
   submitting,
   showAdvanced,
   validateComposer,
   openComposer,
   closeComposer,
+  discardEditingDraft,
   submitPost: savePost,
 } = props.composer
 
@@ -64,11 +67,13 @@ async function submitPost() {
       Novo post
     </UButton>
   </div>
+  <p v-if="draftStorageError" class="composer__error" role="alert">
+    {{ draftStorageError }}
+  </p>
 
   <UModal
     v-model:open="composerOpen"
     :title="editingSlug ? 'Editar post' : 'Novo post'"
-    :description="editingSlug ? 'Atualize o conteúdo e salve as alterações.' : 'Preencha o essencial e publique.'"
   >
     <template #body>
       <UForm :state="draft" :validate="validateComposer" class="composer" @submit="submitPost">
@@ -77,12 +82,7 @@ async function submitPost() {
         </UFormField>
 
         <UFormField label="Conteúdo" name="content" required>
-          <UTextarea
-            v-model="draft.content"
-            :rows="4"
-            placeholder="Conteúdo em Markdown…"
-            class="w-full"
-          />
+          <PostContentEditor v-model="draft.content" />
         </UFormField>
 
         <UFormField label="Descrição curta" name="description" hint="opcional">
@@ -124,6 +124,7 @@ async function submitPost() {
                     v-model="draft.type"
                     mode="autocomplete"
                     :items="typeOptions"
+                    value-key="value"
                     placeholder="post, conteudo-extra-de-livro…"
                     class="w-full"
                   />
@@ -152,12 +153,24 @@ async function submitPost() {
         </p>
 
         <div class="composer__actions">
-          <UButton type="submit" :loading="submitting">
-            {{ editingSlug ? 'Salvar alterações' : 'Publicar' }}
+          <UButton
+            v-if="editingSlug && hasDraft"
+            color="error"
+            variant="ghost"
+            icon="i-lucide-trash-2"
+            :disabled="submitting"
+            @click="discardEditingDraft"
+          >
+            Descartar edições
           </UButton>
-          <UButton color="neutral" variant="ghost" :disabled="submitting" @click="closeComposer">
-            Cancelar
-          </UButton>
+          <div class="composer__actions-primary">
+            <UButton type="submit" :loading="submitting">
+              {{ editingSlug ? 'Salvar alterações' : 'Publicar' }}
+            </UButton>
+            <UButton color="neutral" variant="ghost" :disabled="submitting" @click="closeComposer">
+              Cancelar
+            </UButton>
+          </div>
         </div>
       </UForm>
     </template>
@@ -209,7 +222,16 @@ async function submitPost() {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: 0.5rem;
+}
+
+.composer__actions-primary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-left: auto;
 }
 
 .composer__meta {

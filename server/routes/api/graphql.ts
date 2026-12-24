@@ -1,10 +1,13 @@
+import { createRequire } from 'node:module'
 import { getRequestURL, readRawBody } from 'h3'
-import { createSchema, createYoga } from 'graphql-yoga'
+import { createSchema, createYoga, type Plugin } from 'graphql-yoga'
 import { typeDefs } from '../../graphql/posts-schema'
 import { selectPosts } from '../../utils/posts'
 
 // Servido por GraphQL Yoga (mantido pela The Guild) no endpoint /api/graphql.
 // Substitui o módulo nitro-graphql, que foi marcado como comprometido.
+const require = createRequire(import.meta.url)
+const { NoSchemaIntrospectionCustomRule } = require('graphql/validation') as typeof import('graphql/validation')
 
 const resolvers = {
   Query: {
@@ -24,12 +27,20 @@ const resolvers = {
   },
 }
 
+const disableIntrospection: Plugin = {
+  onValidate({ addValidationRule }) {
+    addValidationRule(NoSchemaIntrospectionCustomRule)
+  },
+}
+
 const yoga = createYoga({
   schema: createSchema({
     typeDefs,
     resolvers,
   }),
   logging: false,
+  graphiql: false,
+  plugins: [disableIntrospection],
 })
 
 // A ponte crua `yoga(event.node.req, event.node.res)` quebra no preset `bun`:

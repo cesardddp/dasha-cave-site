@@ -49,7 +49,7 @@ const { loggedIn, user } = useUserSession()
 const isAdmin = computed(() => loggedIn.value && user.value?.role === 'admin')
 const composer = useComposer()
 const imageUpload = useImageUpload(toRef(composer.draft, 'images'))
-const { editingSlug } = composer
+const { composerOpen, editingSlug } = composer
 const postActionError = ref('')
 
 function startEditingBySlug(slug: string) {
@@ -219,7 +219,7 @@ useHead({
             <BlogPostMenu
               v-if="isAdmin"
               :post="post"
-              :editing="editingSlug === post.slug"
+              :editing="composerOpen && editingSlug === post.slug"
               @edit="startEditingBySlug"
               @delete="deletePost"
             />

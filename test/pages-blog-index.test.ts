@@ -359,6 +359,9 @@ describe('página Blog (compositor em modal)', () => {
     session.user.value = { name: 'Dasha', role: 'admin' }
     feedPosts = [zenPost]
     clearNuxtData('blog-posts')
+    for (const key of Object.keys(window.localStorage)) {
+      if (key.startsWith('dasha-cave:blog-post-draft:v1:')) window.localStorage.removeItem(key)
+    }
   })
 
   // UModal mantém o conteúdo montado (v-show) ao fechar, então "visível"
@@ -409,9 +412,7 @@ describe('página Blog (compositor em modal)', () => {
     expect(wrapper.find('.blog-posts__toolbar').exists()).toBe(false)
   })
 
-  // Fechar o modal de edição por qualquer caminho (Cancelar, X, Esc) precisa
-  // limpar o rascunho e o estado "em edição" do post.
-  it('reseta o estado de edição ao fechar o modal', async () => {
+  it('descarta o rascunho de edição ao clicar em Cancelar', async () => {
     const wrapper = await mountSuspended(BlogIndexPage, { route: '/blog?editar=zen-do-python' })
 
     await vi.waitFor(() => {
@@ -434,14 +435,67 @@ describe('página Blog (compositor em modal)', () => {
     expect(modalTitle()).toBe('Novo post')
   })
 
-  it('libera o item "Editar post" do menu depois de fechar o modal', async () => {
+  it('mostra o botão para descartar um rascunho de edição recuperado', async () => {
+    const draftKey = 'dasha-cave:blog-post-draft:v1:post:zen-do-python'
+    window.localStorage.setItem(draftKey, JSON.stringify({
+      version: 1,
+      draft: {
+        title: 'Título recuperado',
+        description: 'Descrição recuperada',
+        content: 'Conteúdo recuperado',
+        badge: '',
+        type: 'post',
+        bookSlug: '',
+        imagePosition: 'below',
+        images: [],
+      },
+    }))
+
+    await mountSuspended(BlogIndexPage, { route: '/blog?editar=zen-do-python' })
+    await vi.waitFor(() => {
+      expect(composerVisible()).toBe(true)
+      expect(titleInput()?.value).toBe('Título recuperado')
+      expect(composerButton('Descartar edições')).toBeTruthy()
+    })
+
+    const actions = composer()?.querySelector('.composer__actions')
+    const primaryActions = actions?.querySelector('.composer__actions-primary')
+    expect(actions?.firstElementChild?.textContent).toContain('Descartar edições')
+    expect(primaryActions?.textContent).toContain('Salvar alterações')
+    expect(primaryActions?.textContent).toContain('Cancelar')
+
+    composerButton('Descartar edições')!.click()
+    await vi.waitFor(() => {
+      expect(composerVisible()).toBe(true)
+      expect(titleInput()?.value).toBe('Zen do Python')
+      expect(composerButton('Descartar edições')).toBeUndefined()
+    })
+    expect(composer()?.querySelector('.tiptap')?.textContent).toContain('Primeiro parágrafo do post.')
+    expect(window.localStorage.getItem(draftKey)).toBeNull()
+  })
+
+  it('permite reabrir o rascunho de edição depois de fechar o modal', async () => {
     const wrapper = await mountSuspended(BlogIndexPage, { route: '/blog?editar=zen-do-python' })
 
     await vi.waitFor(() => {
       expect(composerVisible()).toBe(true)
     })
 
-    composerButton('Cancelar')!.click()
+    const title = titleInput()
+    if (!title) throw new Error('O campo de título não foi exibido.')
+    title.value = 'Título alterado no rascunho'
+    title.dispatchEvent(new Event('input', { bubbles: true }))
+    await vi.waitFor(() => {
+      const stored = JSON.parse(window.localStorage.getItem(
+        'dasha-cave:blog-post-draft:v1:post:zen-do-python',
+      ) ?? 'null') as { draft?: { title?: string } } | null
+      expect(stored?.draft?.title).toBe('Título alterado no rascunho')
+    })
+
+    const closeButton = composer()?.closest('[data-slot="content"]')
+      ?.querySelector<HTMLButtonElement>('[data-slot="close"]')
+    if (!closeButton) throw new Error('O botão para fechar o diálogo não foi exibido.')
+    closeButton.click()
     await vi.waitFor(() => {
       expect(composerVisible()).toBe(false)
     })
@@ -455,6 +509,12 @@ describe('página Blog (compositor em modal)', () => {
       return item!
     })
     expect(editItem.getAttribute('aria-disabled')).toBeNull()
+    editItem.click()
+
+    await vi.waitFor(() => {
+      expect(composerVisible()).toBe(true)
+      expect(titleInput()?.value).toBe('Título alterado no rascunho')
+    })
   })
 })
 
@@ -566,6 +626,34 @@ describe('página Blog (imagem do post)', () => {
 
     expect(triggers.length).toBeGreaterThan(0)
     expect(triggers.some(button => button.textContent?.includes('Abaixo do texto'))).toBe(true)
+  })
+
+  it('salva o valor textual ao selecionar um tipo sugerido', async () => {
+    window.localStorage.clear()
+    await openComposer()
+
+    const typeInput = document.querySelector<HTMLInputElement>(
+      '.composer__meta input[placeholder^="post,"]',
+    )
+    if (!typeInput) throw new Error('O campo de tipo do post não foi exibido.')
+    typeInput.focus()
+    typeInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+
+    const option = await vi.waitFor(() => {
+      const item = [...document.querySelectorAll<HTMLElement>('[data-slot="item"]')]
+        .find(element => element.textContent?.includes('Conteúdo extra de livro'))
+      expect(item).toBeTruthy()
+      return item!
+    })
+    option.click()
+
+    await vi.waitFor(() => {
+      const stored = JSON.parse(window.localStorage.getItem('dasha-cave:blog-post-draft:v1:new') ?? 'null') as {
+        draft?: { type?: unknown }
+      } | null
+      expect(stored?.draft?.type).toBe('conteudo-extra-de-livro')
+    })
+    expect(typeInput.value).not.toBe('[object Object]')
   })
 })
 

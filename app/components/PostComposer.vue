@@ -261,7 +261,8 @@ async function submitPost() {
     max-height: 100dvh;
     border-radius: 0;
     transform: none;
-    translate: none;
+    --tw-translate-x: 0px;
+    --tw-translate-y: 0px;
   }
 
   :global(.composer-modal [data-slot='header']) {

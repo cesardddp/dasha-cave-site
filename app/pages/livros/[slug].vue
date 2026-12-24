@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import type { Book } from '#shared/types/book'
 import { bookExtraPostLink } from '~~/shared/utils/post-types'
+import { visibleBookDetails, visibleBookSubtitle } from '~~/shared/utils/book-visibility'
 
 interface RelatedPost {
   slug: string
@@ -26,6 +27,8 @@ const { data: book, error } = await useFetch<Book>(
   () => `/api/books/${encodeURIComponent(slug.value)}`,
   { key: () => `book-${slug.value}` },
 )
+const bookSubtitle = computed(() => book.value ? visibleBookSubtitle(book.value) : '')
+const bookDetails = computed(() => book.value ? visibleBookDetails(book.value) : [])
 
 // Posts do blog associados ao livro viram conteúdo extra automaticamente:
 // basta o post ter o livro no campo opcional.
@@ -173,14 +176,14 @@ function handlePageClick(event: MouseEvent) {
       <section class="book-page__content" aria-labelledby="book-title">
         <p class="book-page__eyebrow">Livro de Dasha Cave</p>
         <h1 id="book-title" class="book-page__title">{{ book.title }}</h1>
-        <p v-if="book.subtitle" class="book-page__subtitle">{{ book.subtitle }}</p>
+        <p v-if="bookSubtitle" class="book-page__subtitle">{{ bookSubtitle }}</p>
 
         <ul class="book-page__themes" aria-label="Temas do livro">
           <li v-for="theme in book.themes" :key="theme">{{ theme }}</li>
         </ul>
 
-        <ul class="book-page__details" aria-label="Detalhes do livro">
-          <li v-for="detail in book.details" :key="detail">{{ detail }}</li>
+        <ul v-if="bookDetails.length" class="book-page__details" aria-label="Detalhes do livro">
+          <li v-for="detail in bookDetails" :key="detail">{{ detail }}</li>
         </ul>
 
         <div class="book-page__synopsis">

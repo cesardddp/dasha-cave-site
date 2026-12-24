@@ -286,6 +286,16 @@ describe('página Blog (carrossel de livros)', () => {
     expect(wrapper.find('.book-carousel__synopsis').text()).toBe('Sinopse.')
   })
 
+  it('oculta o aviso de pré-venda sem esconder o livro do carrossel', async () => {
+    const wrapper = await mountSuspended(BlogIndexPage)
+
+    const activeCover = wrapper.find('.book-carousel__slide--active .book-carousel__cover')
+    expect(activeCover.attributes('href')).toBe('/livros/eu-fui-uma-boa-garota')
+    expect(activeCover.attributes('aria-label')).toBe('Conheça Eu Fui uma Boa Garota?')
+    expect(wrapper.find('.book-carousel__kicker').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('Pré-venda')
+  })
+
   it('centraliza o livro lateral ao clicar na capa dele, sem abrir o livro', async () => {
     const wrapper = await mountSuspended(BlogIndexPage)
 
@@ -359,6 +369,9 @@ describe('página Blog (compositor em modal)', () => {
     session.user.value = { name: 'Dasha', role: 'admin' }
     feedPosts = [zenPost]
     clearNuxtData('blog-posts')
+    for (const key of Object.keys(window.localStorage)) {
+      if (key.startsWith('dasha-cave:blog-post-draft:v1:')) window.localStorage.removeItem(key)
+    }
   })
 
   // UModal mantém o conteúdo montado (v-show) ao fechar, então "visível"
@@ -409,9 +422,7 @@ describe('página Blog (compositor em modal)', () => {
     expect(wrapper.find('.blog-posts__toolbar').exists()).toBe(false)
   })
 
-  // Fechar o modal de edição por qualquer caminho (Cancelar, X, Esc) precisa
-  // limpar o rascunho e o estado "em edição" do post.
-  it('reseta o estado de edição ao fechar o modal', async () => {
+  it('descarta o rascunho de edição ao clicar em Cancelar', async () => {
     const wrapper = await mountSuspended(BlogIndexPage, { route: '/blog?editar=zen-do-python' })
 
     await vi.waitFor(() => {
@@ -434,14 +445,67 @@ describe('página Blog (compositor em modal)', () => {
     expect(modalTitle()).toBe('Novo post')
   })
 
-  it('libera o item "Editar post" do menu depois de fechar o modal', async () => {
+  it('mostra o botão para descartar um rascunho de edição recuperado', async () => {
+    const draftKey = 'dasha-cave:blog-post-draft:v1:post:zen-do-python'
+    window.localStorage.setItem(draftKey, JSON.stringify({
+      version: 1,
+      draft: {
+        title: 'Título recuperado',
+        description: 'Descrição recuperada',
+        content: 'Conteúdo recuperado',
+        badge: '',
+        type: 'post',
+        bookSlug: '',
+        imagePosition: 'below',
+        images: [],
+      },
+    }))
+
+    await mountSuspended(BlogIndexPage, { route: '/blog?editar=zen-do-python' })
+    await vi.waitFor(() => {
+      expect(composerVisible()).toBe(true)
+      expect(titleInput()?.value).toBe('Título recuperado')
+      expect(composerButton('Descartar edições')).toBeTruthy()
+    })
+
+    const actions = composer()?.querySelector('.composer__actions')
+    const primaryActions = actions?.querySelector('.composer__actions-primary')
+    expect(actions?.firstElementChild?.textContent).toContain('Descartar edições')
+    expect(primaryActions?.textContent).toContain('Salvar alterações')
+    expect(primaryActions?.textContent).toContain('Cancelar')
+
+    composerButton('Descartar edições')!.click()
+    await vi.waitFor(() => {
+      expect(composerVisible()).toBe(true)
+      expect(titleInput()?.value).toBe('Zen do Python')
+      expect(composerButton('Descartar edições')).toBeUndefined()
+    })
+    expect(composer()?.querySelector('.tiptap')?.textContent).toContain('Primeiro parágrafo do post.')
+    expect(window.localStorage.getItem(draftKey)).toBeNull()
+  })
+
+  it('permite reabrir o rascunho de edição depois de fechar o modal', async () => {
     const wrapper = await mountSuspended(BlogIndexPage, { route: '/blog?editar=zen-do-python' })
 
     await vi.waitFor(() => {
       expect(composerVisible()).toBe(true)
     })
 
-    composerButton('Cancelar')!.click()
+    const title = titleInput()
+    if (!title) throw new Error('O campo de título não foi exibido.')
+    title.value = 'Título alterado no rascunho'
+    title.dispatchEvent(new Event('input', { bubbles: true }))
+    await vi.waitFor(() => {
+      const stored = JSON.parse(window.localStorage.getItem(
+        'dasha-cave:blog-post-draft:v1:post:zen-do-python',
+      ) ?? 'null') as { draft?: { title?: string } } | null
+      expect(stored?.draft?.title).toBe('Título alterado no rascunho')
+    })
+
+    const closeButton = composer()?.closest('[data-slot="content"]')
+      ?.querySelector<HTMLButtonElement>('[data-slot="close"]')
+    if (!closeButton) throw new Error('O botão para fechar o diálogo não foi exibido.')
+    closeButton.click()
     await vi.waitFor(() => {
       expect(composerVisible()).toBe(false)
     })
@@ -455,6 +519,12 @@ describe('página Blog (compositor em modal)', () => {
       return item!
     })
     expect(editItem.getAttribute('aria-disabled')).toBeNull()
+    editItem.click()
+
+    await vi.waitFor(() => {
+      expect(composerVisible()).toBe(true)
+      expect(titleInput()?.value).toBe('Título alterado no rascunho')
+    })
   })
 })
 
@@ -467,8 +537,13 @@ describe('página Blog (imagem do post)', () => {
     session.loggedIn.value = true
     session.user.value = { name: 'Dasha', role: 'admin' }
     feedPosts = [zenPost]
+    window.localStorage.removeItem('dasha-cave:blog-post-draft:v1:new')
     // useAsyncData('blog-posts') reaproveita o payload entre montagens.
     clearNuxtData('blog-posts')
+  })
+
+  afterEach(() => {
+    window.localStorage.removeItem('dasha-cave:blog-post-draft:v1:new')
   })
 
   // O compositor vive num modal teleportado para o body: abrir + expandir
@@ -496,9 +571,105 @@ describe('página Blog (imagem do post)', () => {
 
     await openComposer()
 
-    expect(document.querySelector('.composer__image-upload input[type="file"]')).not.toBeNull()
+    const fileInput = document.querySelector<HTMLInputElement>(
+      '.composer__image-upload input[type="file"]',
+    )
+    expect(fileInput).not.toBeNull()
+    const openPicker = vi.spyOn(fileInput!, 'click').mockImplementation(() => {})
+    const addImageButton = [...document.querySelectorAll('button')]
+      .find(button => button.textContent?.trim() === 'Adicionar imagem')
+    if (!addImageButton) throw new Error('O botão para escolher uma imagem não foi exibido.')
+    addImageButton.click()
+    expect(openPicker).toHaveBeenCalledOnce()
+    openPicker.mockRestore()
     expect([...document.querySelectorAll('button')]
       .some(button => button.textContent?.includes('bucket'))).toBe(true)
+  })
+
+  it('mantém o modal do compositor preparado para edição em telas estreitas', async () => {
+    await openComposer()
+
+    const modal = document.querySelector('[data-slot="content"].composer-modal')
+    expect(modal).not.toBeNull()
+    expect(modal?.querySelector('[data-slot="body"].composer-modal__body')).not.toBeNull()
+  })
+
+  it('adiciona a imagem informada por URL ao rascunho do post', async () => {
+    await openComposer()
+
+    const imageUrl = 'https://example.com/capa.jpg'
+    const urlInput = document.querySelector<HTMLInputElement>('.composer__image-add input')
+    if (!urlInput) throw new Error('O campo de URL da imagem não foi exibido.')
+
+    urlInput.value = imageUrl
+    urlInput.dispatchEvent(new Event('input', { bubbles: true }))
+    const addButton = [...document.querySelectorAll('button')]
+      .find(button => button.textContent?.trim() === 'Adicionar URL')
+    if (!addButton) throw new Error('O botão para adicionar imagem não foi exibido.')
+    expect(addButton.type).toBe('button')
+    addButton.click()
+
+    await vi.waitFor(() => {
+      const previews = [...document.querySelectorAll<HTMLImageElement>('.composer__image-preview img')]
+      expect(previews.some(image => image.getAttribute('src') === imageUrl)).toBe(true)
+    })
+    const stored = JSON.parse(
+      window.localStorage.getItem('dasha-cave:blog-post-draft:v1:new') ?? 'null',
+    ) as { draft?: { images?: string[] } } | null
+    expect(stored?.draft?.images).toContain(imageUrl)
+  })
+
+  it('adiciona ao rascunho a imagem retornada pelo upload', async () => {
+    const imageUrl = '/api/posts/images/uploaded.jpg'
+    registerEndpoint('/api/posts/image', () => ({ image: imageUrl }), { method: 'POST' })
+    await openComposer()
+
+    const fileInput = document.querySelector<HTMLInputElement>(
+      '.composer__image-upload input[type="file"]',
+    )
+    if (!fileInput) throw new Error('O campo de upload de imagem não foi exibido.')
+    Object.defineProperty(fileInput, 'files', {
+      configurable: true,
+      value: [new File(['image'], 'capa.jpg', { type: 'image/jpeg' })],
+    })
+    fileInput.dispatchEvent(new Event('change', { bubbles: true }))
+
+    await vi.waitFor(() => {
+      const previews = [...document.querySelectorAll<HTMLImageElement>('.composer__image-preview img')]
+      expect(previews.some(image => image.getAttribute('src') === imageUrl)).toBe(true)
+    })
+    const stored = JSON.parse(
+      window.localStorage.getItem('dasha-cave:blog-post-draft:v1:new') ?? 'null',
+    ) as { draft?: { images?: string[] } } | null
+    expect(stored?.draft?.images).toContain(imageUrl)
+  })
+
+  it('adiciona ao rascunho uma imagem escolhida no bucket', async () => {
+    registerEndpoint('/api/posts/images', () => postImages)
+    await openComposer()
+
+    const bucketButton = [...document.querySelectorAll('button')]
+      .find(button => button.textContent?.includes('Escolher imagem do bucket'))
+    if (!bucketButton) throw new Error('O botão para escolher imagens do bucket não foi exibido.')
+    bucketButton.click()
+
+    const imageButton = await vi.waitFor(() => {
+      const button = document.querySelector<HTMLButtonElement>(
+        '.composer__image-option[aria-label^="Selecionar"]',
+      )
+      expect(button).not.toBeNull()
+      return button!
+    })
+    imageButton.click()
+
+    await vi.waitFor(() => {
+      const previews = [...document.querySelectorAll<HTMLImageElement>('.composer__image-preview img')]
+      expect(previews.some(image => image.getAttribute('src') === postImages[0]!.url)).toBe(true)
+    })
+    const stored = JSON.parse(
+      window.localStorage.getItem('dasha-cave:blog-post-draft:v1:new') ?? 'null',
+    ) as { draft?: { images?: string[] } } | null
+    expect(stored?.draft?.images).toContain(postImages[0]!.url)
   })
 
   it('continua exibindo a imagem já salva no post publicado', async () => {
@@ -566,6 +737,34 @@ describe('página Blog (imagem do post)', () => {
 
     expect(triggers.length).toBeGreaterThan(0)
     expect(triggers.some(button => button.textContent?.includes('Abaixo do texto'))).toBe(true)
+  })
+
+  it('salva o valor textual ao selecionar um tipo sugerido', async () => {
+    window.localStorage.clear()
+    await openComposer()
+
+    const typeInput = document.querySelector<HTMLInputElement>(
+      '.composer__meta input[placeholder^="post,"]',
+    )
+    if (!typeInput) throw new Error('O campo de tipo do post não foi exibido.')
+    typeInput.focus()
+    typeInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+
+    const option = await vi.waitFor(() => {
+      const item = [...document.querySelectorAll<HTMLElement>('[data-slot="item"]')]
+        .find(element => element.textContent?.includes('Conteúdo extra de livro'))
+      expect(item).toBeTruthy()
+      return item!
+    })
+    option.click()
+
+    await vi.waitFor(() => {
+      const stored = JSON.parse(window.localStorage.getItem('dasha-cave:blog-post-draft:v1:new') ?? 'null') as {
+        draft?: { type?: unknown }
+      } | null
+      expect(stored?.draft?.type).toBe('conteudo-extra-de-livro')
+    })
+    expect(typeInput.value).not.toBe('[object Object]')
   })
 })
 

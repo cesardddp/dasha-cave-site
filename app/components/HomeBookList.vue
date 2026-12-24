@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import type { Book, BookExtra } from '#shared/types/book'
 import { bookExtraPostLink } from '~~/shared/utils/post-types'
+import {
+  isBookPreorderHidden,
+  visibleBookDetails,
+  visibleBookSubtitle,
+} from '~~/shared/utils/book-visibility'
 import { useBookCatalogView } from '~/composables/useBookCatalogView'
 
 const props = defineProps<{ books: Book[] }>()
@@ -60,7 +65,7 @@ function bookImageAlt(book: Book) {
 }
 
 function bookAriaLabel(book: Book) {
-  return book.slug === 'eu-fui-uma-boa-garota'
+  return book.slug === 'eu-fui-uma-boa-garota' && !isBookPreorderHidden(book.slug)
     ? 'Conheça Eu Fui uma Boa Garota?, em pré-venda e lançamento'
     : `Conheça ${book.title}`
 }
@@ -317,7 +322,7 @@ function extraPostLink(extra: BookExtra, bookSlug: string) {
         />
         <span v-else class="home-page__book-cover-placeholder">Capa a adicionar</span>
         <span
-          v-if="card.book.slug === 'eu-fui-uma-boa-garota'"
+          v-if="card.book.slug === 'eu-fui-uma-boa-garota' && !isBookPreorderHidden(card.book.slug)"
           class="home-page__launch-badge"
           aria-hidden="true"
         >
@@ -360,7 +365,7 @@ function extraPostLink(extra: BookExtra, bookSlug: string) {
         />
         <span v-else class="home-page__book-cover-placeholder">Capa a adicionar</span>
         <span
-          v-if="book.slug === 'eu-fui-uma-boa-garota'"
+          v-if="book.slug === 'eu-fui-uma-boa-garota' && !isBookPreorderHidden(book.slug)"
           class="home-page__launch-badge"
           aria-hidden="true"
         >
@@ -405,8 +410,8 @@ function extraPostLink(extra: BookExtra, bookSlug: string) {
                 {{ book.title }}
               </NuxtLink>
             </h2>
-            <p v-if="book.subtitle" class="home-page__list-subtitle">
-              {{ book.subtitle }}
+            <p v-if="visibleBookSubtitle(book)" class="home-page__list-subtitle">
+              {{ visibleBookSubtitle(book) }}
             </p>
             <p v-if="book.themes.length" class="home-page__list-themes">
               {{ bookThemeList(book) }}
@@ -485,8 +490,8 @@ function extraPostLink(extra: BookExtra, bookSlug: string) {
                     <h2 class="home-page__carousel-title">
                       {{ book.title }}
                     </h2>
-                    <p v-if="book.subtitle" class="home-page__carousel-subtitle">
-                      {{ book.subtitle }}
+                    <p v-if="visibleBookSubtitle(book)" class="home-page__carousel-subtitle">
+                      {{ visibleBookSubtitle(book) }}
                     </p>
                     <p v-if="book.themes.length" class="home-page__carousel-themes">
                       {{ bookThemeList(book) }}
@@ -495,11 +500,11 @@ function extraPostLink(extra: BookExtra, bookSlug: string) {
                       {{ bookSynopsis(book) }}
                     </p>
                     <ul
-                      v-if="book.details.length"
+                      v-if="visibleBookDetails(book).length"
                       class="home-page__carousel-details"
                       aria-label="Detalhes do livro"
                     >
-                      <li v-for="detail in book.details" :key="detail">
+                      <li v-for="detail in visibleBookDetails(book)" :key="detail">
                         {{ detail }}
                       </li>
                     </ul>

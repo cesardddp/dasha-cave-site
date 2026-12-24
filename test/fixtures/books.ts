@@ -14,7 +14,7 @@ export const booksFixture: Book[] = [
     themes: ['horror'],
     synopsis: ['Sinopse.'],
     ageRating: '18+',
-    details: ['Detalhe'],
+    details: ['Pré-venda até 15/12/2026', 'Detalhe'],
     extras: [],
     accent: '#a21c50',
     glowAccent: '#a21c50',

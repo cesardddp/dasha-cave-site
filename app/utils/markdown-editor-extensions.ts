@@ -1,4 +1,5 @@
 import { Heading } from '@tiptap/extension-heading'
+import { TaskItem, TaskList } from '@tiptap/extension-list'
 import { Paragraph } from '@tiptap/extension-paragraph'
 import { TextAlign } from '@tiptap/extension-text-align'
 import { marked } from 'marked'
@@ -84,4 +85,6 @@ export const markdownEditorExtensions = [
   MarkdownTextAlign.configure({ types: ['paragraph', 'heading'] }),
   MarkdownParagraph,
   MarkdownHeading.configure({ levels: [1, 2, 3, 4, 5, 6] }),
+  TaskList,
+  TaskItem,
 ]

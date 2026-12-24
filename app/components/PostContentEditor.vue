@@ -61,6 +61,9 @@ const toolbarItems: EditorToolbarItem[][] = [
         { kind: 'heading', level: 1, icon: 'i-lucide-heading-1', label: 'Título 1' },
         { kind: 'heading', level: 2, icon: 'i-lucide-heading-2', label: 'Título 2' },
         { kind: 'heading', level: 3, icon: 'i-lucide-heading-3', label: 'Título 3' },
+        { kind: 'heading', level: 4, icon: 'i-lucide-heading-4', label: 'Título 4' },
+        { kind: 'heading', level: 5, icon: 'i-lucide-heading-5', label: 'Título 5' },
+        { kind: 'heading', level: 6, icon: 'i-lucide-heading-6', label: 'Título 6' },
       ],
     },
   ],
@@ -68,11 +71,17 @@ const toolbarItems: EditorToolbarItem[][] = [
     { kind: 'mark', mark: 'bold', icon: 'i-lucide-bold', 'aria-label': 'Negrito', title: 'Negrito' },
     { kind: 'mark', mark: 'italic', icon: 'i-lucide-italic', 'aria-label': 'Itálico', title: 'Itálico' },
     { kind: 'mark', mark: 'strike', icon: 'i-lucide-strikethrough', 'aria-label': 'Riscado', title: 'Riscado' },
+    { kind: 'mark', mark: 'code', icon: 'i-lucide-code', 'aria-label': 'Código inline', title: 'Código inline' },
   ],
   [
     { kind: 'bulletList', icon: 'i-lucide-list', 'aria-label': 'Lista com marcadores', title: 'Lista com marcadores' },
     { kind: 'orderedList', icon: 'i-lucide-list-ordered', 'aria-label': 'Lista numerada', title: 'Lista numerada' },
+    { kind: 'taskList', icon: 'i-lucide-list-checks', 'aria-label': 'Lista de tarefas', title: 'Lista de tarefas' },
     { kind: 'blockquote', icon: 'i-lucide-text-quote', 'aria-label': 'Citação', title: 'Citação' },
+  ],
+  [
+    { kind: 'codeBlock', icon: 'i-lucide-square-code', 'aria-label': 'Bloco de código', title: 'Bloco de código' },
+    { kind: 'horizontalRule', icon: 'i-lucide-minus', 'aria-label': 'Linha horizontal', title: 'Linha horizontal' },
   ],
   [
     { kind: 'link', icon: 'i-lucide-link', 'aria-label': 'Link', title: 'Link' },
@@ -227,7 +236,7 @@ function applyLink() {
         <dl class="post-content-editor__syntax-list">
           <div>
             <dt>Títulos</dt>
-            <dd><code># Título</code> · <code>## Subtítulo</code> · <code>### Seção</code></dd>
+            <dd><code># Título</code> · <code>## Subtítulo</code> · <code>### Seção</code> · níveis até <code>######</code></dd>
           </div>
           <div>
             <dt>Ênfase</dt>
@@ -236,6 +245,10 @@ function applyLink() {
           <div>
             <dt>Listas</dt>
             <dd><code>- Item</code> ou <code>1. Item</code></dd>
+          </div>
+          <div>
+            <dt>Lista de tarefas</dt>
+            <dd><code>- [ ] Pendente</code> · <code>- [x] Concluída</code></dd>
           </div>
           <div>
             <dt>Citação</dt>
@@ -314,6 +327,11 @@ function applyLink() {
 </template>
 
 <style scoped>
+.post-content-editor {
+  width: 100%;
+  min-width: 0;
+}
+
 .post-content-editor__tabs {
   display: flex;
   gap: 0.25rem;
@@ -338,11 +356,14 @@ function applyLink() {
 }
 
 .post-content-editor__panel {
+  min-width: 0;
   padding-top: 0.65rem;
 }
 
 .post-content-editor__visual {
   overflow: hidden;
+  min-width: 0;
+  width: 100%;
   border: 1px solid rgb(255 255 255 / 14%);
   border-radius: 0.5rem;
 }
@@ -351,9 +372,18 @@ function applyLink() {
   position: sticky;
   z-index: 1;
   overflow-x: auto;
+  min-width: 0;
+  width: 100%;
   border-bottom: 1px solid rgb(255 255 255 / 10%);
   background: rgb(255 255 255 / 3%);
   padding: 0.35rem;
+}
+
+@media (max-width: 639px) {
+  .post-content-editor__toolbar {
+    overflow: visible;
+    flex-wrap: wrap;
+  }
 }
 
 .post-content-editor__visual :deep(.tiptap) {

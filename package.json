@@ -23,6 +23,7 @@
     "@nuxt/ui": "^4.13.1",
     "@takumi-rs/core": "^2.22.1",
     "@tiptap/extension-heading": "^3.35.0",
+    "@tiptap/extension-list": "^3.35.0",
     "@tiptap/extension-paragraph": "^3.35.0",
     "@tiptap/extension-text-align": "^3.35.0",
     "drizzle-orm": "^0.45.4",

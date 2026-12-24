@@ -166,6 +166,72 @@ describe('editor de conteúdo do post', () => {
     expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toContain('> ## Texto do post')
   })
 
+  it('oferece os níveis restantes de título', async () => {
+    const wrapper = await mountSuspended(PostContentEditor, {
+      props: {
+        modelValue: 'Seção secundária',
+      },
+    })
+    const editor = wrapper.getComponent(UEditor).vm.editor
+    editor.commands.setTextSelection({ from: 1, to: 18 })
+    await wrapper.get('[aria-label="Títulos"]').trigger('click')
+    await nextTick()
+
+    const headingOption = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
+      .find(item => item.textContent?.trim() === 'Título 4')
+    if (!headingOption) throw new Error('A opção Título 4 não foi exibida.')
+    headingOption.click()
+
+    expect(wrapper.get('.tiptap h4').text()).toBe('Seção secundária')
+    await wrapper.get('[role="tab"][aria-controls="post-content-markdown-panel"]').trigger('click')
+    expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toContain('#### Seção secundária')
+  })
+
+  it('cria código inline e bloco de código serializados em Markdown', async () => {
+    const wrapper = await mountSuspended(PostContentEditor, {
+      props: {
+        modelValue: 'const valor = 1',
+      },
+    })
+    const editor = wrapper.getComponent(UEditor).vm.editor
+    editor.commands.setTextSelection({ from: 1, to: 6 })
+    await wrapper.get('[aria-label="Código inline"]').trigger('click')
+
+    expect(wrapper.get('.tiptap code').text()).toBe('const')
+    await wrapper.get('[role="tab"][aria-controls="post-content-markdown-panel"]').trigger('click')
+    expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toContain('`const`')
+    await wrapper.get('[role="tab"][aria-controls="post-content-visual-panel"]').trigger('click')
+
+    editor.commands.setTextSelection({ from: 1, to: 17 })
+    await wrapper.get('[aria-label="Bloco de código"]').trigger('click')
+    expect(wrapper.get('.tiptap pre code').text()).toBe('const valor = 1')
+    await wrapper.get('[role="tab"][aria-controls="post-content-markdown-panel"]').trigger('click')
+    expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toContain('```')
+  })
+
+  it('cria checklist e linha horizontal com sintaxe Markdown', async () => {
+    const wrapper = await mountSuspended(PostContentEditor, {
+      props: {
+        modelValue: 'Comprar café',
+      },
+    })
+    const editor = wrapper.getComponent(UEditor).vm.editor
+    editor.commands.setTextSelection({ from: 1, to: 13 })
+    await wrapper.get('[aria-label="Lista de tarefas"]').trigger('click')
+
+    expect(wrapper.get('.tiptap ul[data-type="taskList"] li').text()).toContain('Comprar café')
+    await wrapper.get('.tiptap input[type="checkbox"]').setValue(true)
+    await wrapper.get('[role="tab"][aria-controls="post-content-markdown-panel"]').trigger('click')
+    expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toContain('- [x] Comprar café')
+    await wrapper.get('[role="tab"][aria-controls="post-content-visual-panel"]').trigger('click')
+
+    editor.commands.setTextSelection(editor.state.doc.content.size - 1)
+    await wrapper.get('[aria-label="Linha horizontal"]').trigger('click')
+    expect(wrapper.get('.tiptap hr').exists()).toBe(true)
+    await wrapper.get('[role="tab"][aria-controls="post-content-markdown-panel"]').trigger('click')
+    expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toContain('---')
+  })
+
   it.each([
     '<p align="center">Texto alinhado</p>',
     '<p style="text-align: center;">Texto alinhado</p>',

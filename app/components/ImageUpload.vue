@@ -1,9 +1,12 @@
 <script setup lang="ts">
+import { useTemplateRef } from 'vue'
 import { MAX_POST_IMAGES, type useImageUpload } from '~/composables/useImageUpload'
 
 const props = defineProps<{
   imageUpload: ReturnType<typeof useImageUpload>
 }>()
+
+const imageFileInput = useTemplateRef<HTMLInputElement>('imageFileInput')
 
 const {
   images,
@@ -19,6 +22,10 @@ const {
   toggleImageBucket,
   togglePostImage,
 } = props.imageUpload
+
+function openImagePicker() {
+  imageFileInput.value?.click()
+}
 </script>
 
 <template>
@@ -35,21 +42,32 @@ const {
         class="w-full"
         @keyup.enter.prevent="addImageByUrl"
       />
-      <UButton color="neutral" variant="outline" size="sm" @click="addImageByUrl">
-        Adicionar
+      <UButton type="button" color="neutral" variant="outline" size="sm" @click="addImageByUrl">
+        Adicionar URL
       </UButton>
     </div>
 
-    <label class="composer__image-upload">
+    <div class="composer__image-upload">
       <span>Enviar imagem (JPEG, PNG ou WebP, até 5 MB)</span>
+      <UButton
+        type="button"
+        icon="i-lucide-upload"
+        :disabled="uploadingImage"
+        @click="openImagePicker"
+      >
+        Adicionar imagem
+      </UButton>
       <input
+        ref="imageFileInput"
         type="file"
         accept="image/jpeg,image/png,image/webp"
         multiple
+        class="sr-only"
+        aria-label="Selecionar arquivos de imagem"
         :disabled="uploadingImage"
         @change="uploadImage"
       >
-    </label>
+    </div>
 
     <UButton
       color="neutral"
@@ -166,12 +184,6 @@ const {
   gap: 0.4rem;
   font-size: 0.8rem;
   color: rgb(255 255 255 / 70%);
-}
-
-.composer__image-upload input {
-  width: 100%;
-  color: rgb(255 255 255 / 80%);
-  font-size: 0.8rem;
 }
 
 .composer__image-status {

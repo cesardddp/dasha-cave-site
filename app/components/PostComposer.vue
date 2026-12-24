@@ -74,6 +74,10 @@ async function submitPost() {
   <UModal
     v-model:open="composerOpen"
     :title="editingSlug ? 'Editar post' : 'Novo post'"
+    :ui="{
+      content: 'composer-modal',
+      body: 'composer-modal__body',
+    }"
   >
     <template #body>
       <UForm :state="draft" :validate="validateComposer" class="composer" @submit="submitPost">
@@ -187,6 +191,12 @@ async function submitPost() {
 .composer {
   display: grid;
   gap: 0.75rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.composer > * {
+  min-width: 0;
 }
 
 .composer__advanced {
@@ -238,5 +248,57 @@ async function submitPost() {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 0.65rem;
+}
+
+@media (max-width: 639px) {
+  :global(.composer-modal[data-slot='content']) {
+    inset: 0;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100dvh;
+    max-width: none;
+    max-height: 100dvh;
+    border-radius: 0;
+    transform: none;
+    translate: none;
+  }
+
+  :global(.composer-modal [data-slot='header']) {
+    padding: max(0.75rem, env(safe-area-inset-top)) 0.75rem 0.75rem;
+  }
+
+  :global(.composer-modal [data-slot='close']) {
+    top: max(0.75rem, env(safe-area-inset-top));
+    inset-inline-end: 0.75rem;
+  }
+
+  :global(.composer-modal__body) {
+    min-height: 0;
+    min-width: 0;
+    padding: 0.75rem;
+    overscroll-behavior: contain;
+  }
+
+  .composer__actions {
+    position: sticky;
+    z-index: 2;
+    bottom: -0.75rem;
+    margin: 0 -0.75rem -0.75rem;
+    border-top: 1px solid rgb(255 255 255 / 14%);
+    background: var(--ui-bg, #05080a);
+    padding: 0.75rem;
+    padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
+  }
+
+  .composer__actions-primary {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .composer__actions-primary :deep(button) {
+    flex: 1;
+    justify-content: center;
+  }
 }
 </style>

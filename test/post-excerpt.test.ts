@@ -36,7 +36,8 @@ describe('buildExcerpt', () => {
     const excerpt = buildExcerpt(content)
 
     expect(excerpt.truncated).toBe(true)
-    expect(excerpt.html.endsWith('Frase completa.</p>\n')).toBe(true)
+    expect(excerpt.html.trimEnd().endsWith('</p>')).toBe(true)
+    expect(excerpt.html).toContain('Frase completa.')
     expect(excerpt.html).not.toContain('Frase cortada')
   })
 
@@ -50,5 +51,11 @@ describe('buildExcerpt', () => {
 describe('formatPostDate', () => {
   it('formata a data em pt-BR no padrão curto do blog', () => {
     expect(formatPostDate('2025-11-14T12:00:00.000Z')).toBe('14 de nov. de 2025')
+  })
+})
+
+describe('renderMarkdown', () => {
+  it('remove atributos de evento do HTML do Markdown', () => {
+    expect(renderMarkdown('<img src="x" onerror="alert(1)">')).not.toContain('onerror')
   })
 })

@@ -116,6 +116,9 @@ async function createTables(db: Database, sqlite: DatabaseSync) {
     // Contas criadas antes da verificação de e-mail continuam entrando normalmente.
     sqlite.exec('update users set email_verified_at = created_at where email_verified_at is null')
   }
+  if (!userColumns.some(column => column.name === 'session_version')) {
+    sqlite.exec('alter table users add column session_version integer not null default 0')
+  }
 
   await db.run(sql`
     create table if not exists auth_tokens (
@@ -341,10 +344,7 @@ export async function getOrCreateGoogleAccount(profile: GoogleAccountProfile): P
     return existingAccount
   }
 
-  const accountByEmail = findAccountByEmail(sqlite, profile.email)
-  const generatedPasswordHash = accountByEmail
-    ? null
-    : await hashPassword(randomBytes(32).toString('base64url'))
+  const generatedPasswordHash = await hashPassword(randomBytes(32).toString('base64url'))
 
   return withDatabaseTransaction(sqlite, () => {
     const linkedAccount = findGoogleAccount(sqlite, profile.id)
@@ -354,10 +354,7 @@ export async function getOrCreateGoogleAccount(profile: GoogleAccountProfile): P
 
     let account = findAccountByEmail(sqlite, profile.email)
     if (!account) {
-      if (!generatedPasswordHash) {
-        throw new Error('A conta Google apareceu durante a vinculação, mas o hash não foi gerado')
-      }
-
+      // Nova conta: criar usuário com hash de senha aleatório
       const now = new Date().toISOString()
       const inserted = sqlite.prepare(`
         insert into users (name, email, password_hash, avatar, email_verified_at, created_at)
@@ -378,7 +375,12 @@ export async function getOrCreateGoogleAccount(profile: GoogleAccountProfile): P
       }
     }
     else {
-      // O Google já provou a posse do e-mail.
+      // E-mail já existe (pre-squatting prevention):
+      // Remover a senha local para forçar login via Google OAuth apenas
+      sqlite.prepare('update users set password_hash = null where id = ? and email = ?')
+        .run(account.id, profile.email)
+
+      // Marcar e-mail como verificado via Google
       sqlite.prepare('update users set email_verified_at = ? where id = ? and email_verified_at is null')
         .run(new Date().toISOString(), account.id)
     }

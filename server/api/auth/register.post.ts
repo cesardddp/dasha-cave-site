@@ -14,6 +14,9 @@ function uniqueEmailError(cause: unknown): cause is Error & { errcode: number } 
 }
 
 const registerMessage = 'Se o cadastro puder ser concluído, enviaremos um e-mail de confirmação.'
+// Mensagem única para qualquer endereço recusado por política interna: não
+// revela se o bloqueio veio da blocklist de descartáveis ou de MX ausente.
+const blockedEmailMessage = 'Este endereço de e-mail não pode ser usado. Escolha outro.'
 
 export default defineEventHandler(async (event) => {
   const retryAfter = consumeRateLimit('auth:register:ip', getClientIp(event), 5, 60_000)
@@ -48,7 +51,7 @@ async function proceedWithRegister(event: H3Event) {
   // Atualiza a blocklist em segundo plano e nunca bloqueia o cadastro se falhar.
   await ensureDisposableDomains()
   if (isDisposableEmail(email)) {
-    throw createError({ statusCode: 400, message: 'Endereços de e-mail descartáveis não são permitidos' })
+    throw createError({ statusCode: 400, message: blockedEmailMessage })
   }
 
   const emailRetryAfter = consumeRateLimit('auth:register:email', email, 5, 60 * 60_000)
@@ -72,7 +75,7 @@ async function proceedWithRegister(event: H3Event) {
   if (mxValidationEnabled()) {
     const mailDomain = await checkMailDomain(domainOf(email))
     if (mailDomain.status === 'invalid') {
-      throw createError({ statusCode: 400, message: 'O domínio do e-mail não recebe mensagens. Use outro endereço.' })
+      throw createError({ statusCode: 400, message: blockedEmailMessage })
     }
     if (mailDomain.status === 'unavailable') {
       console.error('[register] consulta DNS indisponível:', mailDomain.cause)

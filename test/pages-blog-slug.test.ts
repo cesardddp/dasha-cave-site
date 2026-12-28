@@ -62,6 +62,20 @@ describe('página de post (leitura)', () => {
     expect(content.find('strong').text()).toBe('destaque')
   })
 
+  it('mantém os níveis de título Markdown no conteúdo completo', async () => {
+    currentPost = {
+      ...zenPost,
+      content: 'Introdução.\n\n# Nível 1\n\n## Nível 2\n\n### Nível 3\n\n#### Nível 4\n\n##### Nível 5\n\n###### Nível 6',
+    }
+
+    const wrapper = await mountPost()
+    const content = wrapper.find('.post__content')
+
+    expect(content.classes()).toContain('markdown-content')
+    expect(content.findAll('h1, h2, h3, h4, h5, h6').map(heading => heading.element.tagName))
+      .toEqual(['H1', 'H2', 'H3', 'H4', 'H5', 'H6'])
+  })
+
   it('assina o rodapé com o autor e os badges do post', async () => {
     const wrapper = await mountPost()
 

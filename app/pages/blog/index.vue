@@ -238,7 +238,7 @@ useHead({
             <p v-if="post.description?.trim()" class="feed__description">{{ post.description }}</p>
 
             <!-- Trecho do post: o texto completo fica em /blog/<slug>. -->
-            <div class="feed__content" v-html="excerptOf(post).html" />
+            <div class="feed__content markdown-content" v-html="excerptOf(post).html" />
 
             <NuxtLink
               v-if="excerptOf(post).truncated"
@@ -476,16 +476,6 @@ useHead({
 .feed__content {
   line-height: 1.7;
   overflow-wrap: break-word;
-}
-
-.feed__content :deep(h2) {
-  margin: 1.5rem 0 0.6rem;
-  font-size: 1.3rem;
-}
-
-.feed__content :deep(h3) {
-  margin: 1.25rem 0 0.5rem;
-  font-size: 1.1rem;
 }
 
 .feed__content :deep(p) {

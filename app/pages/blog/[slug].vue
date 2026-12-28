@@ -127,7 +127,7 @@ function goBack() {
 
       <p v-if="post.description?.trim()" class="post__description">{{ post.description }}</p>
 
-      <div class="post__content" v-html="contentHtml" />
+      <div class="post__content markdown-content" v-html="contentHtml" />
 
       <PostMedia
         v-if="!imageAbove"
@@ -264,16 +264,6 @@ function goBack() {
 .post__content {
   line-height: 1.7;
   overflow-wrap: break-word;
-}
-
-.post__content :deep(h2) {
-  margin: 1.5rem 0 0.6rem;
-  font-size: 1.3rem;
-}
-
-.post__content :deep(h3) {
-  margin: 1.25rem 0 0.5rem;
-  font-size: 1.1rem;
 }
 
 .post__content :deep(p) {

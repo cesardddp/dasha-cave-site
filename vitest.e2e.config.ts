@@ -16,7 +16,7 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
-    include: ['test/**/*.http.test.ts'],
+    include: ['test/**/*.http.test.ts', 'test/**/*.db.test.ts'],
     // Cada arquivo .http.test.ts faz um build do Nuxt e sobe um servidor Nitro
     // em subprocesso. Em paralelo, vários builds + servidores ficam vivos ao
     // mesmo tempo e estouram a RAM da máquina; serializar deixa o pico em

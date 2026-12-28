@@ -3,9 +3,13 @@ import type { GqlPostSummary } from '~/graphql/graphql-env'
 import { MAX_POST_IMAGES } from '~/composables/useImageUpload'
 import {
   DEFAULT_POST_IMAGE_POSITION,
+  DEFAULT_POST_STATUS,
   POST_IMAGE_POSITIONS,
+  POST_STATUSES,
   normalizePostImagePosition,
+  normalizePostStatus,
   type PostImagePosition,
+  type PostStatus,
 } from '~~/shared/utils/post-types'
 import { getErrorMessage } from '~~/shared/utils/error-message'
 
@@ -20,6 +24,7 @@ export interface DraftPost {
   type: string
   bookSlug: string
   imagePosition: PostImagePosition
+  status: PostStatus
   images: string[]
 }
 
@@ -37,12 +42,18 @@ function createEmptyDraft(): DraftPost {
     type: '',
     bookSlug: '',
     imagePosition: DEFAULT_POST_IMAGE_POSITION,
+    status: DEFAULT_POST_STATUS,
     images: [],
   }
 }
 
+/** Cópias sempre passam por aqui, então rascunhos salvos antes do campo `status` ganham o padrão. */
 function copyDraft(source: DraftPost): DraftPost {
-  return { ...source, images: [...source.images] }
+  return {
+    ...source,
+    status: normalizePostStatus(source.status),
+    images: [...source.images],
+  }
 }
 
 function isDraftPost(value: unknown): value is DraftPost {
@@ -56,6 +67,8 @@ function isDraftPost(value: unknown): value is DraftPost {
     && typeof candidate.type === 'string'
     && typeof candidate.bookSlug === 'string'
     && POST_IMAGE_POSITIONS.includes(candidate.imagePosition as PostImagePosition)
+    // Rascunhos salvos antes do campo `status` continuam válidos e são normalizados na cópia.
+    && (candidate.status === undefined || POST_STATUSES.includes(candidate.status as PostStatus))
     && Array.isArray(candidate.images)
     && candidate.images.every(image => typeof image === 'string')
 }
@@ -226,7 +239,8 @@ export function useComposer() {
     if (!open) showAdvanced.value = false
   })
 
-  async function submitPost() {
+  /** Publica direto ou guarda como rascunho, conforme o status pedido pelo botão. */
+  async function submitPost(status: PostStatus = draft.status) {
     const errors = validateComposer(draft)
     if (errors.length) {
       composerError.value = errors[0]?.message ?? 'Revise os dados do post.'
@@ -245,6 +259,7 @@ export function useComposer() {
       type: draft.type.trim() || undefined,
       bookSlug: draft.bookSlug.trim() || undefined,
       imagePosition: draft.imagePosition,
+      status,
     }
 
     try {
@@ -263,7 +278,9 @@ export function useComposer() {
     catch (error) {
       composerError.value = getErrorMessage(error, editing
         ? 'Não foi possível salvar as alterações.'
-        : 'Não foi possível publicar o post.')
+        : status === 'draft'
+          ? 'Não foi possível salvar o rascunho.'
+          : 'Não foi possível publicar o post.')
       return false
     }
     finally {
@@ -280,6 +297,7 @@ export function useComposer() {
       type: post.type ?? '',
       bookSlug: post.bookSlug ?? '',
       imagePosition: normalizePostImagePosition(post.imagePosition),
+      status: normalizePostStatus(post.status),
       images: post.images?.length ? [...post.images] : post.image ? [post.image] : [],
     }
     editingSlug.value = post.slug

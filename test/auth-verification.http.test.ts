@@ -57,7 +57,7 @@ const databasePath = join(databaseDir, 'blog.sqlite')
 
 await setup({
   server: true,
-  setupTimeout: 120_000,
+  setupTimeout: 240_000,
   env: {
     NUXT_DATABASE_PATH: databasePath,
     NUXT_APP_SECRET: 'teste-de-integracao-da-verificacao-de-email-1234567890',
@@ -88,9 +88,9 @@ const PASSWORD = 'senha-forte-123'
 
 async function api<T = any>(
   path: string,
-  options: { method?: string, body?: unknown, cookie?: string } = {},
+  options: { method?: string, body?: unknown, cookie?: string, headers?: Record<string, string> } = {},
 ): Promise<ApiResponse<T>> {
-  const headers: Record<string, string> = { accept: 'application/json' }
+  const headers: Record<string, string> = { accept: 'application/json', ...options.headers }
   if (options.body !== undefined)
     headers['content-type'] = 'application/json'
   if (options.cookie)
@@ -130,11 +130,28 @@ function tokenFrom(mail: CapturedMail, path: string): string {
   return match[1]
 }
 
-async function register(name: string, email: string) {
-  return await api<{ email: string, verificationSent: boolean }>('/api/auth/register', {
+let registerIpCounter = 0
+
+// O limite por IP é 5/min; cada cadastro usa um IP próprio para o teste
+// exercitar as regras de e-mail em vez do rate limit.
+async function register(name: string, email: string, ip?: string) {
+  registerIpCounter++
+  return await api<{ message: string }>('/api/auth/register', {
     method: 'POST',
     body: { name, email, password: PASSWORD },
+    headers: { 'cf-connecting-ip': ip ?? `198.51.100.${registerIpCounter}` },
   })
+}
+
+async function waitForMail(email: string, subject: string): Promise<CapturedMail> {
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const mail = outbox.find(message => message.to === email && message.subject.includes(subject))
+    if (mail)
+      return mail
+    await new Promise(resolve => setTimeout(resolve, 20))
+  }
+
+  throw new Error(`E-mail "${subject}" não chegou para ${email}`)
 }
 
 async function login(email: string, password = PASSWORD) {
@@ -148,21 +165,54 @@ describe('cadastro e confirmação de e-mail', () => {
   const email = 'helena@dashacave.test'
   let verificationToken = ''
 
+  it('recusa e-mails descartáveis', async () => {
+    const response = await register('Conta Temporária', 'teste@mailinator.com')
+
+    expect(response.status).toBe(400)
+  })
+
   it('cadastra sem abrir sessão e envia o link de confirmação', async () => {
     const created = await register('Helena Nova', email)
 
     expect(created.status).toBe(201)
-    expect(created.data).toEqual({ email, verificationSent: true })
+    expect(created.data).toEqual({
+      message: 'Se o cadastro puder ser concluído, enviaremos um e-mail de confirmação.',
+    })
     expect(created.cookie).toBe('')
 
-    const mails = mailsTo(email)
-    expect(mails).toHaveLength(1)
-    expect(mails[0]!.from).toContain('nao-responda@dashacave.test')
-    expect(mails[0]!.subject).toContain('Confirme seu e-mail')
-    expect(mails[0]!.html).toContain('Helena Nova')
-    expect(mails[0]!.text).toContain('https://dashacave.test/verificar?token=')
+    const mail = await waitForMail(email, 'Confirme seu e-mail')
+    expect(mail.from).toContain('nao-responda@dashacave.test')
+    expect(mail.html).toContain('Helena Nova')
+    expect(mail.text).toContain('https://dashacave.test/verificar?token=')
 
-    verificationToken = tokenFrom(mails[0]!, 'https://dashacave.test/verificar')
+    verificationToken = tokenFrom(mail, 'https://dashacave.test/verificar')
+  })
+
+  it('não revela se o endereço já está cadastrado', async () => {
+    const before = mailsTo(email).length
+    const response = await register('Outro Nome', email)
+
+    expect(response.status).toBe(201)
+    expect(response.data).toEqual({
+      message: 'Se o cadastro puder ser concluído, enviaremos um e-mail de confirmação.',
+    })
+    expect(mailsTo(email)).toHaveLength(before)
+  })
+
+  it('recusa alias do Gmail que aponta para uma conta existente', async () => {
+    const created = await register('Helena Alias', 'helena.alias@gmail.com', '203.0.113.11')
+    expect(created.status).toBe(201)
+
+    const alias = await register('Helena Alias', 'h.e.l.e.n.a.a.l.i.a.s+teste@gmail.com', '203.0.113.12')
+
+    expect(alias.status).toBe(400)
+    expect(alias.data.message).toContain('já está cadastrado')
+  })
+
+  it('permite endereços distintos no mesmo provedor', async () => {
+    const response = await register('Helena Outra', 'helena.outra@gmail.com', '203.0.113.13')
+
+    expect(response.status).toBe(201)
   })
 
   it('recusa o login enquanto o e-mail não foi confirmado', async () => {
@@ -202,6 +252,13 @@ describe('cadastro e confirmação de e-mail', () => {
     expect(session.status).toBe(200)
     expect(session.data.role).toBe('commenter')
     expect(session.cookie).toBeTruthy()
+
+    const logout = await api('/api/auth/logout', { method: 'POST', cookie: session.cookie })
+    expect(logout.status).toBe(200)
+
+    const staleSession = await api('/api/auth/me', { cookie: session.cookie })
+    expect(staleSession.status).toBe(204)
+    expect(staleSession.data).toBeNull()
   })
 
   it('não aceita o mesmo token duas vezes', async () => {
@@ -226,6 +283,7 @@ describe('cadastro e confirmação de e-mail', () => {
 
     expect(response.status).toBe(202)
     expect(response.data.sent).toBe(true)
+    expect(response.data).toEqual({ sent: true, message: 'Se este e-mail estiver cadastrado, enviaremos um novo link de confirmação.' })
     expect(mailsTo('ninguem@dashacave.test')).toHaveLength(0)
   })
 })
@@ -234,6 +292,7 @@ describe('recuperação de senha', () => {
   const email = 'otavio@dashacave.test'
   const newPassword = 'outra-senha-456'
   let resetToken = ''
+  let sessionCookie = ''
 
   it('envia o link de redefinição para uma conta existente', async () => {
     const created = await register('Otávio Antigo', email)
@@ -245,12 +304,21 @@ describe('recuperação de senha', () => {
     })
     expect(response.status).toBe(202)
     expect(response.data.sent).toBe(true)
+    const confirmation = await waitForMail(email, 'Confirme seu e-mail')
+    const verificationToken = tokenFrom(confirmation, 'https://dashacave.test/verificar')
+    expect((await api('/api/auth/verify', {
+      method: 'POST',
+      body: { token: verificationToken },
+    })).status).toBe(200)
 
-    const resetMails = mailsTo(email).filter(mail => mail.subject.includes('Redefinir sua senha'))
-    expect(resetMails).toHaveLength(1)
-    expect(resetMails[0]!.text).toContain('https://dashacave.test/redefinir-senha?token=')
+    const activeSession = await login(email)
+    expect(activeSession.status).toBe(200)
+    sessionCookie = activeSession.cookie
 
-    resetToken = tokenFrom(resetMails[0]!, 'https://dashacave.test/redefinir-senha')
+    const resetMail = await waitForMail(email, 'Redefinir sua senha')
+    expect(resetMail.text).toContain('https://dashacave.test/redefinir-senha?token=')
+
+    resetToken = tokenFrom(resetMail, 'https://dashacave.test/redefinir-senha')
   })
 
   it('responde igual para e-mail desconhecido', async () => {
@@ -261,6 +329,7 @@ describe('recuperação de senha', () => {
 
     expect(response.status).toBe(202)
     expect(response.data.sent).toBe(true)
+    expect(response.data).toEqual({ sent: true, message: 'Se este e-mail estiver cadastrado, enviaremos as instruções para redefinir a senha.' })
     expect(mailsTo('ninguem@dashacave.test')).toHaveLength(0)
   })
 
@@ -280,6 +349,10 @@ describe('recuperação de senha', () => {
     })
     expect(reset.status).toBe(200)
     expect(reset.data.reset).toBe(true)
+
+    const staleSession = await api('/api/auth/me', { cookie: sessionCookie })
+    expect(staleSession.status).toBe(204)
+    expect(staleSession.data).toBeNull()
 
     expect((await login(email)).status).toBe(401)
     const session = await login(email, newPassword)

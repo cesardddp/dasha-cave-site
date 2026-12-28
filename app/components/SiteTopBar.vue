@@ -27,6 +27,9 @@ async function logout() {
       <NuxtLink v-if="loggedIn && user?.role === 'admin'" to="/admin/usuarios" class="topbar__link">
         Usuários
       </NuxtLink>
+      <NuxtLink v-if="loggedIn && user?.role === 'admin'" to="/admin/comentarios" class="topbar__link">
+        Comentários
+      </NuxtLink>
     </div>
     <div class="topbar__right">
       <template v-if="loggedIn">

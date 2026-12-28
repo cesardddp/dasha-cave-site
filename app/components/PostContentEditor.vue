@@ -3,6 +3,8 @@ import { nextTick, shallowRef, useTemplateRef } from 'vue'
 import type { EditorToolbarItem } from '@nuxt/ui'
 import type { EditorHandler } from '@nuxt/ui/runtime/types/editor'
 import type { Editor } from '@tiptap/vue-3'
+import { getErrorMessage } from '~~/shared/utils/error-message'
+import { uploadPostImage } from '~/utils/upload-post-image'
 import {
   markdownEditorExtensions,
   markdownEditorStarterKit,
@@ -19,8 +21,13 @@ const linkUrl = shallowRef('')
 const linkError = shallowRef('')
 const linkEditor = shallowRef<Editor | null>(null)
 const linkSelection = shallowRef<{ from: number, to: number } | null>(null)
+const inlineImageEditor = shallowRef<Editor | null>(null)
+const inlineImageSelection = shallowRef<{ from: number, to: number } | null>(null)
+const inlineImageError = shallowRef('')
+const uploadingInlineImage = shallowRef(false)
 const visualTab = useTemplateRef<HTMLButtonElement>('visualTab')
 const markdownTab = useTemplateRef<HTMLButtonElement>('markdownTab')
+const inlineImageFileInput = useTemplateRef<HTMLInputElement>('inlineImageFileInput')
 
 const linkHandler: EditorHandler = {
   canExecute: editor => Boolean(editor.schema.marks.link),
@@ -43,7 +50,20 @@ const linkHandler: EditorHandler = {
   },
 }
 
-const editorHandlers = { link: linkHandler }
+const inlineImageHandler: EditorHandler = {
+  canExecute: editor => Boolean(editor.schema.nodes.image),
+  execute: (editor) => {
+    inlineImageEditor.value = editor
+    inlineImageSelection.value = { ...editor.state.selection }
+    inlineImageError.value = ''
+    inlineImageFileInput.value?.click()
+    return editor.chain()
+  },
+  isActive: editor => editor.isActive('image'),
+  isDisabled: editor => !editor.isEditable || uploadingInlineImage.value,
+}
+
+const editorHandlers = { link: linkHandler, image: inlineImageHandler }
 
 const toolbarItems: EditorToolbarItem[][] = [
   [
@@ -85,6 +105,7 @@ const toolbarItems: EditorToolbarItem[][] = [
   ],
   [
     { kind: 'link', icon: 'i-lucide-link', 'aria-label': 'Link', title: 'Link' },
+    { kind: 'image', icon: 'i-lucide-image-plus', 'aria-label': 'Adicionar imagem ao texto', title: 'Adicionar imagem' },
   ],
 ]
 
@@ -141,6 +162,37 @@ function applyLink() {
   }
 
   linkDialogOpen.value = false
+}
+
+async function uploadInlineImage(event: Event) {
+  const input = event.target
+  if (!(input instanceof HTMLInputElement) || !input.files?.length) return
+
+  const file = input.files[0]!
+  const editor = inlineImageEditor.value
+  const selection = inlineImageSelection.value
+
+  uploadingInlineImage.value = true
+  inlineImageError.value = ''
+  try {
+    const src = await uploadPostImage(file)
+    if (!editor || editor.isDestroyed || !selection) {
+      throw new Error('O editor não está mais disponível para inserir a imagem.')
+    }
+
+    editor.chain()
+      .focus()
+      .setTextSelection(selection)
+      .insertContent({ type: 'image', attrs: { src, alt: file.name } })
+      .run()
+  }
+  catch (error) {
+    inlineImageError.value = getErrorMessage(error, 'Não foi possível inserir a imagem no texto.')
+  }
+  finally {
+    uploadingInlineImage.value = false
+    input.value = ''
+  }
 }
 </script>
 
@@ -202,6 +254,21 @@ function applyLink() {
             :items="toolbarItems"
             class="post-content-editor__toolbar"
           />
+          <input
+            ref="inlineImageFileInput"
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            class="sr-only"
+            aria-label="Selecionar imagem para inserir no texto"
+            :disabled="uploadingInlineImage"
+            @change="uploadInlineImage"
+          >
+          <p v-if="uploadingInlineImage" class="post-content-editor__image-status" role="status">
+            Enviando imagem…
+          </p>
+          <p v-if="inlineImageError" class="post-content-editor__image-error" role="alert">
+            {{ inlineImageError }}
+          </p>
         </template>
       </UEditor>
     </div>
@@ -361,7 +428,7 @@ function applyLink() {
 }
 
 .post-content-editor__visual {
-  overflow: hidden;
+  overflow: clip;
   min-width: 0;
   width: 100%;
   border: 1px solid rgb(255 255 255 / 14%);
@@ -370,13 +437,29 @@ function applyLink() {
 
 .post-content-editor__toolbar {
   position: sticky;
-  z-index: 1;
+  top: 0;
+  z-index: 3;
   overflow-x: auto;
   min-width: 0;
   width: 100%;
   border-bottom: 1px solid rgb(255 255 255 / 10%);
-  background: rgb(255 255 255 / 3%);
+  background: var(--ui-bg, #05080a);
   padding: 0.35rem;
+}
+
+.post-content-editor__image-status,
+.post-content-editor__image-error {
+  margin: 0;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.8rem;
+}
+
+.post-content-editor__image-status {
+  color: rgb(255 255 255 / 70%);
+}
+
+.post-content-editor__image-error {
+  color: #ff6b6b;
 }
 
 @media (max-width: 639px) {

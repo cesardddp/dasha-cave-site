@@ -52,6 +52,12 @@ const images = computed(() => {
 
 const badges = computed(() => parseBadges(post.value?.badge))
 
+// Não publicado só é acessível para admin, então o selo é só um reforço visual.
+const { loggedIn, user } = useUserSession()
+const isDraft = computed(() =>
+  Boolean(loggedIn.value && user.value?.role === 'admin' && post.value?.status === 'draft'),
+)
+
 const postUrl = computed(() => absoluteUrl(`/blog/${encodeURIComponent(slug.value)}`))
 
 const seoTitle = computed(() =>
@@ -121,7 +127,7 @@ function goBack() {
 
       <p v-if="post.description?.trim()" class="post__description">{{ post.description }}</p>
 
-      <div class="post__content" v-html="contentHtml" />
+      <div class="post__content markdown-content" v-html="contentHtml" />
 
       <PostMedia
         v-if="!imageAbove"
@@ -143,11 +149,14 @@ function goBack() {
           />
         </NuxtLink>
 
-        <span v-if="badges.length" class="post__badges">
+        <span v-if="isDraft || badges.length" class="post__badges">
+          <span v-if="isDraft" class="post__badge post__badge--draft">Não publicado</span>
           <span v-for="badge in badges" :key="badge" class="post__badge">{{ badge }}</span>
         </span>
       </footer>
     </article>
+
+    <BlogComments :post-slug="slug" />
   </main>
 
   <main v-else class="post-page post-page--missing">
@@ -257,16 +266,6 @@ function goBack() {
   overflow-wrap: break-word;
 }
 
-.post__content :deep(h2) {
-  margin: 1.5rem 0 0.6rem;
-  font-size: 1.3rem;
-}
-
-.post__content :deep(h3) {
-  margin: 1.25rem 0 0.5rem;
-  font-size: 1.1rem;
-}
-
 .post__content :deep(p) {
   margin: 0 0 1rem;
 }
@@ -362,5 +361,11 @@ function goBack() {
   font-size: 0.6rem;
   text-transform: uppercase;
   letter-spacing: 0.05em;
+}
+
+/* Não publicado só aparece para admin: cor de aviso para não passar por publicado. */
+.post__badge--draft {
+  background: rgb(255 193 7 / 15%);
+  color: #ffc107;
 }
 </style>

@@ -28,6 +28,7 @@ function post(slug: string, title: string): GqlPostSummary {
     type: 'post',
     bookSlug: null,
     imagePosition: 'below',
+    status: 'published',
     publishedAt: '2025-11-14T21:00:00.000Z',
     author: { name: 'Dasha', avatar: null },
   }
@@ -64,6 +65,30 @@ describe('rascunhos do composer', () => {
     reopenedComposer.openComposer()
     expect(reopenedComposer.draft.title).toBe('')
     expect(reopenedComposer.draft.content).toBe('')
+  })
+
+  it('assume post publicado quando o rascunho salvo é anterior ao campo status', () => {
+    window.localStorage.setItem(NEW_POST_DRAFT_KEY, JSON.stringify({
+      version: 1,
+      // Formato anterior ao campo `status`: a chave simplesmente não existia.
+      draft: {
+        title: 'Rascunho legado',
+        description: '',
+        content: 'Texto antigo',
+        badge: '',
+        type: '',
+        bookSlug: '',
+        imagePosition: 'below',
+        images: [],
+      },
+      editingSlug: null,
+    }))
+
+    const composer = createComposer()
+    composer.openComposer()
+
+    expect(composer.draft.title).toBe('Rascunho legado')
+    expect(composer.draft.status).toBe('published')
   })
 
   it('mantém rascunhos separados por slug e descarta a edição sem fechar o composer', () => {

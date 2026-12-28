@@ -26,7 +26,13 @@ const zenPost = {
 // postBySlug devolve null para slug inexistente (ver server/graphql).
 let currentPost: typeof zenPost | null = zenPost
 
-registerEndpoint('/api/graphql', () => ({ data: { postBySlug: currentPost } }))
+// A página também monta a seção de comentários, que pede `comments` no mesmo
+// endpoint GraphQL. Devolver a lista vazia mantém o teste focado na leitura.
+let currentComments: Array<Record<string, unknown>> = []
+
+registerEndpoint('/api/graphql', () => ({
+  data: { postBySlug: currentPost, comments: currentComments },
+}))
 registerEndpoint('/api/books', () => booksFixture)
 
 const route = '/blog/zen-do-python'
@@ -38,7 +44,9 @@ async function mountPost() {
 describe('página de post (leitura)', () => {
   beforeEach(() => {
     currentPost = zenPost
+    currentComments = []
     clearNuxtData('blog-post-zen-do-python')
+    clearNuxtData('blog-comments-zen-do-python')
     clearNuxtData('blog-books')
   })
 
@@ -52,6 +60,20 @@ describe('página de post (leitura)', () => {
     const content = wrapper.find('.post__content')
     expect(content.findAll('p')).toHaveLength(2)
     expect(content.find('strong').text()).toBe('destaque')
+  })
+
+  it('mantém os níveis de título Markdown no conteúdo completo', async () => {
+    currentPost = {
+      ...zenPost,
+      content: 'Introdução.\n\n# Nível 1\n\n## Nível 2\n\n### Nível 3\n\n#### Nível 4\n\n##### Nível 5\n\n###### Nível 6',
+    }
+
+    const wrapper = await mountPost()
+    const content = wrapper.find('.post__content')
+
+    expect(content.classes()).toContain('markdown-content')
+    expect(content.findAll('h1, h2, h3, h4, h5, h6').map(heading => heading.element.tagName))
+      .toEqual(['H1', 'H2', 'H3', 'H4', 'H5', 'H6'])
   })
 
   it('assina o rodapé com o autor e os badges do post', async () => {
@@ -183,7 +205,9 @@ describe('página de post (leitura)', () => {
 describe('página de post (voltar)', () => {
   beforeEach(() => {
     currentPost = zenPost
+    currentComments = []
     clearNuxtData('blog-post-zen-do-python')
+    clearNuxtData('blog-comments-zen-do-python')
     clearNuxtData('blog-books')
   })
 
@@ -221,10 +245,62 @@ describe('página de post (voltar)', () => {
   })
 })
 
+describe('página de post (comentários)', () => {
+  beforeEach(() => {
+    currentPost = zenPost
+    currentComments = []
+    clearNuxtData('blog-post-zen-do-python')
+    clearNuxtData('blog-comments-zen-do-python')
+    clearNuxtData('blog-books')
+  })
+
+  it('convida a entrar na conta quando o visitante não está logado', async () => {
+    const wrapper = await mountPost()
+
+    await vi.waitFor(() => {
+      expect(wrapper.find('.comments').exists()).toBe(true)
+    })
+
+    expect(wrapper.find('.comments__form').exists()).toBe(false)
+    expect(wrapper.find('.comments__signin-link').attributes('href')).toBe('/login')
+    expect(wrapper.find('.comments__empty').text()).toContain('Nenhum comentário')
+  })
+
+  it('lista os comentários aprovados com a inicial do autor', async () => {
+    currentComments = [
+      {
+        id: 1,
+        content: 'Comentário aprovado.',
+        status: 'approved',
+        createdAt: '2025-11-15T10:00:00.000Z',
+        updatedAt: '2025-11-15T10:00:00.000Z',
+        editedAt: null,
+        deleted: false,
+        canEdit: false,
+        canDelete: false,
+        author: { id: 7, name: 'Fulana', avatar: null },
+        replies: [],
+      },
+    ]
+
+    const wrapper = await mountPost()
+
+    await vi.waitFor(() => {
+      expect(wrapper.findAll('.comments__item')).toHaveLength(1)
+    })
+
+    expect(wrapper.find('.comments__body').text()).toBe('Comentário aprovado.')
+    expect(wrapper.find('.user-avatar__initial').text()).toBe('F')
+    expect(wrapper.find('.comments__count').text()).toBe('1')
+  })
+})
+
 describe('página de post (SEO)', () => {
   beforeEach(() => {
     currentPost = zenPost
+    currentComments = []
     clearNuxtData('blog-post-zen-do-python')
+    clearNuxtData('blog-comments-zen-do-python')
     clearNuxtData('blog-books')
   })
 

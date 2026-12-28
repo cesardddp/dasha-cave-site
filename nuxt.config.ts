@@ -43,6 +43,16 @@ export default defineNuxtConfig({
     mailFrom: '',
     // Com 'true', o e-mail é só impresso no console e o SMTP é ignorado.
     mailConsole: '',
+    // Cloudflare Turnstile. Vazio (padrão) = só exige o token quando há
+    // turnstileSecretKey. 'false' desliga de vez; 'true' reativa e passa a
+    // exigir as chaves mesmo em dev.
+    turnstileEnabled: '',
+    turnstileSecretKey: '',
+    // Validação de MX no cadastro: 'auto' (padrão) valida; 'false' desliga.
+    emailMxValidation: '',
+    // Origem da blocklist de e-mails descartáveis e intervalo de atualização.
+    disposableEmailListUrl: '',
+    disposableEmailListTtlHours: '24',
     public: {
       // Base usada para montar os links enviados por e-mail.
       siteUrl: '',

@@ -205,6 +205,7 @@ useHead({
           :id="`post-${post.slug}`"
           :key="post.id"
           class="feed__post"
+          :class="{ 'feed__post--draft': isAdmin && post.status === 'draft' }"
         >
           <header class="feed__header">
             <div class="feed__heading">
@@ -237,7 +238,7 @@ useHead({
             <p v-if="post.description?.trim()" class="feed__description">{{ post.description }}</p>
 
             <!-- Trecho do post: o texto completo fica em /blog/<slug>. -->
-            <div class="feed__content" v-html="excerptOf(post).html" />
+            <div class="feed__content markdown-content" v-html="excerptOf(post).html" />
 
             <NuxtLink
               v-if="excerptOf(post).truncated"
@@ -268,8 +269,15 @@ useHead({
             </NuxtLink>
           </div>
 
-          <footer v-if="parseBadges(post.badge).length" class="feed__footer">
+          <footer
+            v-if="parseBadges(post.badge).length || (isAdmin && post.status === 'draft')"
+            class="feed__footer"
+          >
             <span class="feed__badges">
+              <span
+                v-if="isAdmin && post.status === 'draft'"
+                class="feed__badge feed__badge--draft"
+              >Não publicado</span>
               <span
                 v-for="badge in parseBadges(post.badge)"
                 :key="badge"
@@ -312,6 +320,11 @@ useHead({
   border-radius: 1vmax;
   background: rgb(6 9 8);
   padding: 1.25rem 1.25rem 1rem;
+}
+
+/* Não publicado: esmaecido no feed para não se confundir com post no ar. */
+.feed__post--draft {
+  opacity: 0.65;
 }
 
 .feed__header {
@@ -406,6 +419,12 @@ useHead({
   letter-spacing: 0.05em;
 }
 
+/* Não publicado só aparece para admin: cor de aviso para não passar por publicado. */
+.feed__badge--draft {
+  background: rgb(255 193 7 / 15%);
+  color: #ffc107;
+}
+
 .feed__title {
   margin: 0;
   font-size: 1.35rem;
@@ -457,16 +476,6 @@ useHead({
 .feed__content {
   line-height: 1.7;
   overflow-wrap: break-word;
-}
-
-.feed__content :deep(h2) {
-  margin: 1.5rem 0 0.6rem;
-  font-size: 1.3rem;
-}
-
-.feed__content :deep(h3) {
-  margin: 1.25rem 0 0.5rem;
-  font-size: 1.1rem;
 }
 
 .feed__content :deep(p) {

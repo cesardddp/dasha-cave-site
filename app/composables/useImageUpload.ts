@@ -1,5 +1,6 @@
 import { readonly, ref, type Ref } from 'vue'
 import { getErrorMessage } from '~~/shared/utils/error-message'
+import { uploadPostImage } from '~/utils/upload-post-image'
 
 export const MAX_POST_IMAGES = 8
 
@@ -45,13 +46,7 @@ export function useImageUpload(images: Ref<string[]>) {
     imageError.value = ''
     try {
       for (const file of Array.from(input.files)) {
-        const formData = new FormData()
-        formData.append('image', file)
-        const response = await $fetch<{ image: string }>('/api/posts/image', {
-          method: 'POST',
-          body: formData,
-        })
-        addDraftImage(response.image)
+        addDraftImage(await uploadPostImage(file))
       }
       if (imageBucketOpen.value) await loadImageBucket()
     }

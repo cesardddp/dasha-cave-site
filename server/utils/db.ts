@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/sqlite-proxy'
 import * as schema from '../database/schema'
+import { normalizeEmail } from './email-validation'
 import type { ManagedUserRole } from '../../shared/types/user'
 
 /**
@@ -120,6 +121,17 @@ async function createTables(db: Database, sqlite: DatabaseSync) {
     sqlite.exec('alter table users add column session_version integer not null default 0')
   }
 
+  if (!userColumns.some(column => column.name === 'email_normalized')) {
+    sqlite.exec('alter table users add column email_normalized text')
+    // Preenche as contas antigas para que a checagem de duplicidade funcione nelas.
+    const rows = sqlite.prepare('select id, email from users').all() as Array<{ id: number, email: string }>
+    const update = sqlite.prepare('update users set email_normalized = ? where id = ?')
+    for (const row of rows) update.run(normalizeEmail(row.email), row.id)
+  }
+  // Não é `unique`: aliases do Gmail podem colidir com o e-mail literal de outra
+  // conta antiga. A checagem em `findAccountByNormalizedEmail` cobre o cadastro.
+  sqlite.exec('create index if not exists users_email_normalized_idx on users (email_normalized)')
+
   await db.run(sql`
     create table if not exists auth_tokens (
       id integer primary key autoincrement,
@@ -146,6 +158,7 @@ async function createTables(db: Database, sqlite: DatabaseSync) {
       type text not null default 'post',
       book_slug text,
       image_position text not null default 'below',
+      status text not null default 'published',
       published_at text not null,
       author_id integer not null references users (id) on delete cascade
     )
@@ -170,6 +183,10 @@ async function createTables(db: Database, sqlite: DatabaseSync) {
     sqlite.exec("alter table posts add column image_position text not null default 'below'")
   }
 
+  if (!postColumns.some(column => column.name === 'status')) {
+    sqlite.exec("alter table posts add column status text not null default 'published'")
+  }
+
   await db.run(sql`
     create table if not exists oauth_accounts (
       id integer primary key autoincrement,
@@ -183,6 +200,40 @@ async function createTables(db: Database, sqlite: DatabaseSync) {
   `)
 
   await db.run(sql`create index if not exists posts_published_at_idx on posts (published_at desc)`)
+  await db.run(sql`create index if not exists posts_status_published_at_idx on posts (status, published_at desc)`)
+
+  // Migração aditiva: apenas cria a tabela nova e seus índices. Nenhum `alter
+  // table posts`, nenhum backfill — posts existentes continuam iguais.
+  await db.run(sql`
+    create table if not exists comments (
+      id integer primary key autoincrement,
+      post_id integer not null references posts (id) on delete cascade,
+      author_id integer not null references users (id) on delete cascade,
+      parent_id integer references comments (id) on delete cascade,
+      content text not null,
+      status text not null default 'pending' check (status in ('pending', 'approved')),
+      created_at text not null,
+      updated_at text not null,
+      edited_at text,
+      deleted_at text
+    )
+  `)
+
+  await db.run(sql`create index if not exists comments_post_status_created_idx on comments (post_id, status, created_at)`)
+  await db.run(sql`create index if not exists comments_parent_idx on comments (parent_id)`)
+
+  await db.run(sql`
+    create table if not exists comment_revisions (
+      id integer primary key autoincrement,
+      comment_id integer not null references comments (id) on delete cascade,
+      author_id integer not null references users (id) on delete cascade,
+      content text not null,
+      status text not null default 'pending' check (status in ('pending', 'approved')),
+      created_at text not null
+    )
+  `)
+
+  await db.run(sql`create index if not exists comment_revisions_comment_idx on comment_revisions (comment_id, created_at)`)
 }
 
 export interface GoogleAccountProfile {
@@ -214,6 +265,22 @@ function findAccountByEmail(sqlite: DatabaseSync, email: string): AuthAccount | 
   `).get(email) as AuthAccount | undefined
 }
 
+/**
+ * Procura contas que apontam para a mesma caixa de entrada. No Gmail isso
+ * inclui variações com pontos e sufixo `+tag`; nos outros domínios equivale a
+ * comparar o e-mail em minúsculas.
+ */
+export async function findAccountByNormalizedEmail(email: string): Promise<AuthAccount | undefined> {
+  const sqlite = await useSqlite()
+  const normalized = normalizeEmail(email)
+  return sqlite.prepare(`
+    select id, name, email, avatar from users
+    where email_normalized = ? or email = ?
+    order by id
+    limit 1
+  `).get(normalized, email.trim().toLowerCase()) as AuthAccount | undefined
+}
+
 export function withDatabaseTransaction<T>(sqlite: DatabaseSync, write: () => T): T {
   sqlite.exec('BEGIN IMMEDIATE;')
   try {
@@ -238,11 +305,12 @@ export async function createUserAccount(account: {
 
   const now = new Date().toISOString()
   const result = sqlite.prepare(`
-    insert into users (name, email, password_hash, role, email_verified_at, created_at)
-    values (?, ?, ?, ?, ?, ?)
+    insert into users (name, email, email_normalized, password_hash, role, email_verified_at, created_at)
+    values (?, ?, ?, ?, ?, ?, ?)
   `).run(
     account.name,
     account.email,
+    normalizeEmail(account.email),
     account.passwordHash,
     account.role ?? 'commenter',
     account.emailVerified ? now : null,
@@ -306,8 +374,33 @@ export async function deleteManagedUser(
 export async function updateManagedUserPassword(id: number, passwordHash: string): Promise<boolean> {
   const sqlite = await useSqlite()
 
-  const result = sqlite.prepare('update users set password_hash = ? where id = ?').run(passwordHash, id)
+  const result = sqlite.prepare(`
+    update users
+    set password_hash = ?, session_version = session_version + 1
+    where id = ?
+  `).run(passwordHash, id)
   return result.changes > 0
+}
+
+export async function incrementUserSessionVersion(id: number): Promise<number | null> {
+  const sqlite = await useSqlite()
+  const row = sqlite.prepare(`
+    update users
+    set session_version = session_version + 1
+    where id = ?
+    returning session_version as sessionVersion
+  `).get(id) as { sessionVersion: number } | undefined
+
+  return row?.sessionVersion ?? null
+}
+
+export async function getUserSessionVersion(id: number): Promise<number | null> {
+  const sqlite = await useSqlite()
+  const row = sqlite.prepare(`
+    select session_version as sessionVersion from users where id = ?
+  `).get(id) as { sessionVersion: number } | undefined
+
+  return row?.sessionVersion ?? null
 }
 
 export interface AccountCredentials {
@@ -357,11 +450,12 @@ export async function getOrCreateGoogleAccount(profile: GoogleAccountProfile): P
       // Nova conta: criar usuário com hash de senha aleatório
       const now = new Date().toISOString()
       const inserted = sqlite.prepare(`
-        insert into users (name, email, password_hash, avatar, email_verified_at, created_at)
-        values (?, ?, ?, ?, ?, ?)
+        insert into users (name, email, email_normalized, password_hash, avatar, email_verified_at, created_at)
+        values (?, ?, ?, ?, ?, ?, ?)
       `).run(
         profile.name,
         profile.email,
+        normalizeEmail(profile.email),
         generatedPasswordHash,
         profile.avatar,
         now,

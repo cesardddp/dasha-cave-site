@@ -7,6 +7,12 @@ import { createClient } from 'villus'
  * resultados explicitamente — o contrato é o mesmo SDL validado nos testes
  * e2e (test/graphql-posts.http.test.ts), que falha se o schema divergir.
  */
+/**
+ * Visibilidade do post, espelhando o enum do servidor.
+ * `draft` só é devolvido pela API para administradores.
+ */
+export type GqlPostStatus = 'draft' | 'published'
+
 export interface GqlPostSummary {
   id: number
   slug: string
@@ -19,6 +25,7 @@ export interface GqlPostSummary {
   type: string
   bookSlug: string | null
   imagePosition: string
+  status: GqlPostStatus
   publishedAt: string
   author: { name: string, avatar: string | null }
 }
@@ -36,6 +43,7 @@ const POST_FIELDS = /* GraphQL */ `
   type
   bookSlug
   imagePosition
+  status
   publishedAt
   author {
     name

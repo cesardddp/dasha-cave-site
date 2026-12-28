@@ -52,6 +52,12 @@ const images = computed(() => {
 
 const badges = computed(() => parseBadges(post.value?.badge))
 
+// Não publicado só é acessível para admin, então o selo é só um reforço visual.
+const { loggedIn, user } = useUserSession()
+const isDraft = computed(() =>
+  Boolean(loggedIn.value && user.value?.role === 'admin' && post.value?.status === 'draft'),
+)
+
 const postUrl = computed(() => absoluteUrl(`/blog/${encodeURIComponent(slug.value)}`))
 
 const seoTitle = computed(() =>
@@ -143,7 +149,8 @@ function goBack() {
           />
         </NuxtLink>
 
-        <span v-if="badges.length" class="post__badges">
+        <span v-if="isDraft || badges.length" class="post__badges">
+          <span v-if="isDraft" class="post__badge post__badge--draft">Não publicado</span>
           <span v-for="badge in badges" :key="badge" class="post__badge">{{ badge }}</span>
         </span>
       </footer>
@@ -362,5 +369,11 @@ function goBack() {
   font-size: 0.6rem;
   text-transform: uppercase;
   letter-spacing: 0.05em;
+}
+
+/* Não publicado só aparece para admin: cor de aviso para não passar por publicado. */
+.post__badge--draft {
+  background: rgb(255 193 7 / 15%);
+  color: #ffc107;
 }
 </style>

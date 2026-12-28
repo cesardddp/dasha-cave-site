@@ -1,4 +1,4 @@
-import { type SQL, and, desc, eq } from 'drizzle-orm'
+import { type SQL, and, desc, eq, ne } from 'drizzle-orm'
 import { posts, users } from '../database/schema'
 import type { PostInput } from './post-input'
 
@@ -7,6 +7,11 @@ type Database = Awaited<ReturnType<typeof useDatabase>>
 export interface PostFilter {
   type?: string | null
   bookSlug?: string | null
+  /**
+   * Rascunhos só entram na consulta quando explicitamente pedidos. O padrão é
+   * negá-los, então nenhuma rota pública precisa lembrar de filtrar.
+   */
+  includeDrafts?: boolean
 }
 
 function decodeImages(value: string | null): string[] {
@@ -46,6 +51,7 @@ export async function selectPosts(db: Database, slug?: string, filter: PostFilte
       type: posts.type,
       bookSlug: posts.bookSlug,
       imagePosition: posts.imagePosition,
+      status: posts.status,
       publishedAt: posts.publishedAt,
       authorName: users.name,
       authorAvatar: users.avatar,
@@ -59,6 +65,7 @@ export async function selectPosts(db: Database, slug?: string, filter: PostFilte
     slug ? eq(posts.slug, slug) : undefined,
     filter.type ? eq(posts.type, filter.type) : undefined,
     filter.bookSlug ? eq(posts.bookSlug, filter.bookSlug) : undefined,
+    filter.includeDrafts ? undefined : ne(posts.status, 'draft'),
   ].filter((condition): condition is SQL => condition !== undefined)
 
   if (conditions.length) {
@@ -81,6 +88,7 @@ export async function selectPosts(db: Database, slug?: string, filter: PostFilte
     type: row.type,
     bookSlug: row.bookSlug,
     imagePosition: row.imagePosition,
+    status: row.status,
     publishedAt: row.publishedAt,
     author: { name: row.authorName, avatar: row.authorAvatar, bio: row.authorBio },
   }))
@@ -99,7 +107,7 @@ export async function updatePost(db: Database, slug: string, values: PostInput) 
 
   if (!updated) return null
 
-  const [post] = await selectPosts(db, slug)
+  const [post] = await selectPosts(db, slug, { includeDrafts: true })
   return post ?? null
 }
 

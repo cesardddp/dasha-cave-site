@@ -68,6 +68,8 @@ export const posts = sqliteTable(
     bookSlug: text('book_slug'),
     // Onde a imagem aparece em relação ao texto: 'above' ou 'below'.
     imagePosition: text('image_position').notNull().default('below'),
+    // Rascunho não aparece no feed público; só admin o enxerga.
+    status: text('status', { enum: ['draft', 'published'] }).notNull().default('published'),
     publishedAt: text('published_at')
       .notNull()
       .$defaultFn(() => new Date().toISOString()),
@@ -75,7 +77,10 @@ export const posts = sqliteTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
   },
-  table => [index('posts_published_at_idx').on(table.publishedAt)],
+  table => [
+    index('posts_published_at_idx').on(table.publishedAt),
+    index('posts_status_published_at_idx').on(table.status, table.publishedAt),
+  ],
 )
 
 export type User = typeof users.$inferSelect

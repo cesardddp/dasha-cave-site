@@ -36,6 +36,28 @@ export function bookExtraPostLink(postSlug: string, bookSlug: string) {
 }
 
 /**
+ * Visibilidade do post. `draft` existe só para o admin, que pode continuar
+ * editando e publicando depois; `published` aparece no feed público.
+ */
+export const POST_STATUSES = ['draft', 'published'] as const
+export type PostStatus = typeof POST_STATUSES[number]
+
+export const DEFAULT_POST_STATUS: PostStatus = 'published'
+
+export const POST_STATUS_LABELS: Record<PostStatus, string> = {
+  draft: 'Não publicado',
+  published: 'Publicado',
+}
+
+/** Aceita apenas os status conhecidos; qualquer outra coisa cai no padrão. */
+export function normalizePostStatus(value: unknown): PostStatus {
+  const status = typeof value === 'string' ? value.trim().toLowerCase() : ''
+  return POST_STATUSES.includes(status as PostStatus)
+    ? status as PostStatus
+    : DEFAULT_POST_STATUS
+}
+
+/**
  * Posição da imagem em relação ao texto do post. Fica no banco para o autor
  * escolher entre abrir o post com a imagem ou fechá-lo com ela.
  */

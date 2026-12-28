@@ -21,6 +21,6 @@ export default defineEventHandler(async (event) => {
 
   setResponseStatus(event, 201)
 
-  const [post] = await selectPosts(db, created.slug)
+  const [post] = await selectPosts(db, created.slug, { includeDrafts: true })
   return post ?? created
 })

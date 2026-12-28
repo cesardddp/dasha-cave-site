@@ -158,6 +158,7 @@ async function createTables(db: Database, sqlite: DatabaseSync) {
       type text not null default 'post',
       book_slug text,
       image_position text not null default 'below',
+      status text not null default 'published',
       published_at text not null,
       author_id integer not null references users (id) on delete cascade
     )
@@ -182,6 +183,10 @@ async function createTables(db: Database, sqlite: DatabaseSync) {
     sqlite.exec("alter table posts add column image_position text not null default 'below'")
   }
 
+  if (!postColumns.some(column => column.name === 'status')) {
+    sqlite.exec("alter table posts add column status text not null default 'published'")
+  }
+
   await db.run(sql`
     create table if not exists oauth_accounts (
       id integer primary key autoincrement,
@@ -195,6 +200,7 @@ async function createTables(db: Database, sqlite: DatabaseSync) {
   `)
 
   await db.run(sql`create index if not exists posts_published_at_idx on posts (published_at desc)`)
+  await db.run(sql`create index if not exists posts_status_published_at_idx on posts (status, published_at desc)`)
 }
 
 export interface GoogleAccountProfile {

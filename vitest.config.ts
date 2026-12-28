@@ -5,7 +5,9 @@ export default defineVitestProject({
     globals: true,
     environment: 'nuxt',
     include: ['test/**/*.test.ts'],
-    exclude: ['test/**/*.http.test.ts'],
+    // Testes de banco/HTTP rodam no projeto de vitest.e2e.config.ts: eles
+    // precisam de um SQLite real, o que o ambiente `nuxt` não oferece.
+    exclude: ['test/**/*.http.test.ts', 'test/**/*.db.test.ts'],
     environmentOptions: {
       nuxt: {
         mock: { intersectionObserver: true },

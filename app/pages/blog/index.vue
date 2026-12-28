@@ -205,6 +205,7 @@ useHead({
           :id="`post-${post.slug}`"
           :key="post.id"
           class="feed__post"
+          :class="{ 'feed__post--draft': isAdmin && post.status === 'draft' }"
         >
           <header class="feed__header">
             <div class="feed__heading">
@@ -268,8 +269,15 @@ useHead({
             </NuxtLink>
           </div>
 
-          <footer v-if="parseBadges(post.badge).length" class="feed__footer">
+          <footer
+            v-if="parseBadges(post.badge).length || (isAdmin && post.status === 'draft')"
+            class="feed__footer"
+          >
             <span class="feed__badges">
+              <span
+                v-if="isAdmin && post.status === 'draft'"
+                class="feed__badge feed__badge--draft"
+              >Não publicado</span>
               <span
                 v-for="badge in parseBadges(post.badge)"
                 :key="badge"
@@ -312,6 +320,11 @@ useHead({
   border-radius: 1vmax;
   background: rgb(6 9 8);
   padding: 1.25rem 1.25rem 1rem;
+}
+
+/* Não publicado: esmaecido no feed para não se confundir com post no ar. */
+.feed__post--draft {
+  opacity: 0.65;
 }
 
 .feed__header {
@@ -404,6 +417,12 @@ useHead({
   font-size: 0.6rem;
   text-transform: uppercase;
   letter-spacing: 0.05em;
+}
+
+/* Não publicado só aparece para admin: cor de aviso para não passar por publicado. */
+.feed__badge--draft {
+  background: rgb(255 193 7 / 15%);
+  color: #ffc107;
 }
 
 .feed__title {

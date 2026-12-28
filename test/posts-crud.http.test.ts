@@ -459,3 +459,148 @@ describe('tipo, livro relacionado e galeria de imagens', () => {
     expect((await api(`/api/posts/${extra.data.slug}`, { method: 'DELETE', cookie: adminCookie })).status).toBe(200)
   })
 })
+describe('rascunhos: visibilidade no feed e no post individual', () => {
+  let adminCookie = ''
+  let commenterCookie = ''
+
+  it('prepara um administrador e um comentador', async () => {
+    const adminId = await createAccount('Davi Dono', 'davi.crud@dashacave.com.br')
+    promote(adminId)
+    const session = await api('/api/auth/login', {
+      method: 'POST',
+      body: { email: 'davi.crud@dashacave.com.br', password: PASSWORD },
+    })
+    expect(session.status).toBe(200)
+    adminCookie = session.cookie
+    expect(adminCookie).toBeTruthy()
+
+    await createAccount('Elisa Leitora', 'elisa.crud@dashacave.com.br')
+    const commenter = await api('/api/auth/login', {
+      method: 'POST',
+      body: { email: 'elisa.crud@dashacave.com.br', password: PASSWORD },
+    })
+    expect(commenter.status).toBe(200)
+    commenterCookie = commenter.cookie
+    expect(commenterCookie).toBeTruthy()
+  })
+
+  async function graphql(query: string, cookie?: string) {
+    const response = await fetch('/api/graphql', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...(cookie ? { cookie } : {}),
+      },
+      body: JSON.stringify({ query }),
+    })
+    return await response.json() as { data?: any, errors?: { message: string }[] }
+  }
+
+  it('cria post como rascunho e o esconde do feed público', async () => {
+    const created = await api('/api/posts', {
+      method: 'POST',
+      body: { ...VALID_POST, title: 'Rascunho escondido', status: 'draft' },
+      cookie: adminCookie,
+    })
+    expect(created.status).toBe(201)
+    expect(created.data.status).toBe('draft')
+    const slug = created.data.slug
+
+    // Feed público (REST e GraphQL) não lista o rascunho.
+    const publicListing = await api('/api/posts')
+    expect(publicListing.status).toBe(200)
+    expect(publicListing.data.map(post => post.slug)).not.toContain(slug)
+
+    const publicQuery = await graphql('{ posts { slug } }')
+    expect(publicQuery.errors).toBeUndefined()
+    expect(publicQuery.data.posts.map((post: { slug: string }) => post.slug)).not.toContain(slug)
+
+    // Post individual é 404 para quem não é admin.
+    expect((await api(`/api/posts/${slug}`)).status).toBe(404)
+    const publicSingle = await graphql(`{ postBySlug(slug: "${slug}") { slug } }`)
+    expect(publicSingle.errors).toBeUndefined()
+    expect(publicSingle.data.postBySlug).toBeNull()
+
+    // Comentador autenticado também não enxerga.
+    expect((await api(`/api/posts/${slug}`, { cookie: commenterCookie })).status).toBe(404)
+    const commenterListing = await api('/api/posts', { cookie: commenterCookie })
+    expect(commenterListing.data.map(post => post.slug)).not.toContain(slug)
+
+    // O administrador enxerga o rascunho no feed e no post individual.
+    const adminListing = await api('/api/posts', { cookie: adminCookie })
+    const draftInFeed = adminListing.data.find(post => post.slug === slug)
+    expect(draftInFeed?.status).toBe('draft')
+
+    const adminSingle = await api(`/api/posts/${slug}`, { cookie: adminCookie })
+    expect(adminSingle.status).toBe(200)
+    expect(adminSingle.data.status).toBe('draft')
+
+    const adminQuery = await graphql('{ posts { slug status } }', adminCookie)
+    expect(adminQuery.errors).toBeUndefined()
+    const adminDraft = adminQuery.data.posts.find((post: { slug: string }) => post.slug === slug)
+    expect(adminDraft?.status).toBe('draft')
+
+    const adminSingleQuery = await graphql(`{ postBySlug(slug: "${slug}") { slug status } }`, adminCookie)
+    expect(adminSingleQuery.errors).toBeUndefined()
+    expect(adminSingleQuery.data.postBySlug.status).toBe('draft')
+
+    expect((await api(`/api/posts/${slug}`, { method: 'DELETE', cookie: adminCookie })).status).toBe(200)
+  })
+
+  it('publica o rascunho pela edição e ele aparece no feed', async () => {
+    const created = await api('/api/posts', {
+      method: 'POST',
+      body: { ...VALID_POST, title: 'Rascunho que vira post', status: 'draft' },
+      cookie: adminCookie,
+    })
+    expect(created.status).toBe(201)
+    const slug = created.data.slug
+    expect((await api(`/api/posts/${slug}`)).status).toBe(404)
+
+    const update = await api(`/api/posts/${slug}`, {
+      method: 'PUT',
+      body: { ...VALID_POST, title: 'Rascunho que vira post', status: 'published' },
+      cookie: adminCookie,
+    })
+    expect(update.status).toBe(200)
+    expect(update.data.status).toBe('published')
+
+    expect((await api(`/api/posts/${slug}`)).status).toBe(200)
+    const listing = await api('/api/posts')
+    expect(listing.data.map(post => post.slug)).toContain(slug)
+
+    // Voltar para rascunho esconde de novo.
+    const back = await api(`/api/posts/${slug}`, {
+      method: 'PUT',
+      body: { ...VALID_POST, title: 'Rascunho que vira post', status: 'draft' },
+      cookie: adminCookie,
+    })
+    expect(back.data.status).toBe('draft')
+    expect((await api(`/api/posts/${slug}`)).status).toBe(404)
+
+    expect((await api(`/api/posts/${slug}`, { method: 'DELETE', cookie: adminCookie })).status).toBe(200)
+  })
+
+  it('usa "published" quando o corpo não manda status ou manda valor inválido', async () => {
+    const semStatus = await api('/api/posts', {
+      method: 'POST',
+      body: { ...VALID_POST, title: 'Post sem status no corpo' },
+      cookie: adminCookie,
+    })
+    expect(semStatus.status).toBe(201)
+    expect(semStatus.data.status).toBe('published')
+    expect((await api(`/api/posts/${semStatus.data.slug}`)).status).toBe(200)
+
+    const invalido = await api('/api/posts', {
+      method: 'POST',
+      body: { ...VALID_POST, title: 'Post com status inválido', status: 'arquivado' },
+      cookie: adminCookie,
+    })
+    expect(invalido.status).toBe(201)
+    expect(invalido.data.status).toBe('published')
+
+    for (const slug of [semStatus.data.slug, invalido.data.slug]) {
+      expect((await api(`/api/posts/${slug}`, { method: 'DELETE', cookie: adminCookie })).status).toBe(200)
+    }
+  })
+})

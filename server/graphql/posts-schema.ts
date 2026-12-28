@@ -20,6 +20,8 @@ export const typeDefs = /* GraphQL */ `
     type: String!
     bookSlug: String
     imagePosition: String!
+    """Visibilidade do post: rascunhos só são devolvidos para administradores."""
+    status: String!
     publishedAt: String!
     author: Author!
   }
@@ -29,9 +31,13 @@ export const typeDefs = /* GraphQL */ `
     Posts ordenados por data de publicação (mais recente primeiro).
     Os argumentos type e bookSlug filtram, respectivamente, pelo tipo do post
     e pelo livro relacionado (conteúdo extra de livro).
+    Rascunhos ficam de fora, exceto para administradores autenticados.
     """
     posts(type: String, bookSlug: String): [Post!]!
-    """Um único post pelo slug; null se não existir."""
+    """
+    Um único post pelo slug; null se não existir.
+    Rascunhos só são devolvidos para administradores autenticados.
+    """
     postBySlug(slug: String!): Post
   }
 `

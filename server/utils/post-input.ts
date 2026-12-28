@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm'
 import { posts } from '../database/schema'
-import { normalizePostImagePosition, type PostImagePosition } from '~~/shared/utils/post-types'
+import { normalizePostImagePosition, normalizePostStatus, type PostImagePosition, type PostStatus } from '~~/shared/utils/post-types'
 
 type Database = Awaited<ReturnType<typeof useDatabase>>
 
@@ -14,6 +14,7 @@ export interface PostInput {
   type: string
   bookSlug: string | null
   imagePosition: PostImagePosition
+  status: PostStatus
 }
 
 // Mesmo caminho aceito pelas imagens de livro: uploads do bucket ou arquivos
@@ -102,6 +103,7 @@ export function normalizePostInput(value: unknown): PostInput {
     type,
     bookSlug,
     imagePosition: normalizePostImagePosition(body.imagePosition),
+    status: normalizePostStatus(body.status),
   }
 }
 

@@ -4,6 +4,7 @@ import { parseBadges } from '~~/shared/utils/badges'
 import {
   POST_IMAGE_POSITIONS,
   POST_IMAGE_POSITION_LABELS,
+  type PostStatus,
 } from '~~/shared/utils/post-types'
 import { useComposer } from '~/composables/useComposer'
 import { useImageUpload } from '~/composables/useImageUpload'
@@ -52,12 +53,20 @@ const bookSelectValue = computed({
   },
 })
 
+// Na edição o status vem do switch; no post novo os botões é que decidem.
+const isPublished = computed({
+  get: () => draft.status === 'published',
+  set: (value: boolean) => {
+    draft.status = value ? 'published' : 'draft'
+  },
+})
+
 watch(composerOpen, (open) => {
   if (!open) props.imageUpload.resetDraft()
 })
 
-async function submitPost() {
-  if (await savePost()) emit('saved')
+async function submitPost(status: PostStatus = draft.status) {
+  if (await savePost(status)) emit('saved')
 }
 </script>
 
@@ -80,7 +89,7 @@ async function submitPost() {
     }"
   >
     <template #body>
-      <UForm :state="draft" :validate="validateComposer" class="composer" @submit="submitPost">
+      <UForm :state="draft" :validate="validateComposer" class="composer" @submit="submitPost()">
         <UFormField label="Título" name="title" required>
           <UInput v-model="draft.title" placeholder="Título do post" class="w-full" />
         </UFormField>
@@ -152,6 +161,13 @@ async function submitPost() {
           </template>
         </UCollapsible>
 
+        <UCheckbox
+          v-if="editingSlug"
+          v-model="isPublished"
+          label="Visível no feed"
+          help="Desmarque para guardar o post como não publicado."
+        />
+
         <p v-if="composerError" class="composer__error" role="alert">
           {{ composerError }}
         </p>
@@ -168,6 +184,16 @@ async function submitPost() {
             Descartar edições
           </UButton>
           <div class="composer__actions-primary">
+            <UButton
+              v-if="!editingSlug"
+              type="button"
+              color="neutral"
+              variant="outline"
+              :disabled="submitting"
+              @click="submitPost('draft')"
+            >
+              Salvar sem publicar
+            </UButton>
             <UButton type="submit" :loading="submitting">
               {{ editingSlug ? 'Salvar alterações' : 'Publicar' }}
             </UButton>

@@ -1,8 +1,16 @@
 import { nextTick } from 'vue'
-import { mountSuspended } from '@nuxt/test-utils/runtime'
-import { describe, expect, it } from 'vitest'
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { UEditor } from '#components'
 import PostContentEditor from '~/components/PostContentEditor.vue'
+
+const fetchMock = vi.hoisted(() => vi.fn())
+
+mockNuxtImport('$fetch', () => fetchMock)
+
+afterEach(() => {
+  fetchMock.mockReset()
+})
 
 describe('editor de conteúdo do post', () => {
   it('edita o mesmo conteúdo nas abas visual e Markdown', async () => {
@@ -118,6 +126,38 @@ describe('editor de conteúdo do post', () => {
     await wrapper.get('[role="tab"][aria-controls="post-content-markdown-panel"]').trigger('click')
     expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value)
       .toContain('[Dasha Cave](https://dashacave.com.br)')
+  })
+
+  it('envia e insere no texto a imagem escolhida pela barra', async () => {
+    fetchMock.mockResolvedValue({ image: '/api/posts/images/inline.webp' })
+
+    const wrapper = await mountSuspended(PostContentEditor, {
+      props: {
+        modelValue: 'Texto do post',
+      },
+    })
+    const editor = wrapper.getComponent(UEditor).vm.editor
+    editor.commands.setTextSelection(1)
+
+    const fileInput = wrapper.get<HTMLInputElement>('input[type="file"]')
+    const openPicker = vi.spyOn(fileInput.element, 'click')
+    await wrapper.get('[aria-label="Adicionar imagem ao texto"]').trigger('click')
+    expect(openPicker).toHaveBeenCalledOnce()
+
+    Object.defineProperty(fileInput.element, 'files', {
+      configurable: true,
+      value: [new File(['imagem'], 'inline.webp', { type: 'image/webp' })],
+    })
+    await fileInput.trigger('change')
+
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce())
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/posts/image')
+    expect(wrapper.get('.tiptap img').attributes('src')).toBe('/api/posts/images/inline.webp')
+    expect(wrapper.get('.tiptap img').attributes('alt')).toBe('inline.webp')
+
+    await wrapper.get('[role="tab"][aria-controls="post-content-markdown-panel"]').trigger('click')
+    expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value)
+      .toContain('![inline.webp](/api/posts/images/inline.webp)')
   })
 
   it('pré-preenche o texto selecionado ao abrir o diálogo de link', async () => {

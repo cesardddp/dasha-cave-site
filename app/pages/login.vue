@@ -240,13 +240,6 @@ async function logout() {
               Voltar para o login
             </button>
           </div>
-          <div v-if="mode !== 'forgot'" class="auth-page__separator" aria-hidden="true">
-            <span>ou</span>
-          </div>
-          <a v-if="mode !== 'forgot'" class="auth-page__google" href="/auth/google">
-            <UIcon name="i-simple-icons-google" aria-hidden="true" />
-            Continuar com Google
-          </a>
         </form>
       </template>
     </div>

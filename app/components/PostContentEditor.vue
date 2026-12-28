@@ -428,7 +428,7 @@ async function uploadInlineImage(event: Event) {
 }
 
 .post-content-editor__visual {
-  overflow: hidden;
+  overflow: clip;
   min-width: 0;
   width: 100%;
   border: 1px solid rgb(255 255 255 / 14%);
@@ -437,12 +437,13 @@ async function uploadInlineImage(event: Event) {
 
 .post-content-editor__toolbar {
   position: sticky;
-  z-index: 1;
+  top: 0;
+  z-index: 3;
   overflow-x: auto;
   min-width: 0;
   width: 100%;
   border-bottom: 1px solid rgb(255 255 255 / 10%);
-  background: rgb(255 255 255 / 3%);
+  background: var(--ui-bg, #05080a);
   padding: 0.35rem;
 }
 

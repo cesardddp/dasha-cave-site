@@ -19,13 +19,36 @@ function remoteIp(event: H3Event): string | undefined {
 }
 
 /**
+ * Liga/desliga a exigência do Turnstile no cadastro.
+ *
+ * Vazio (padrão no `nuxt.config.ts`) mantém o comportamento antigo: só exige o
+ * token quando existe `turnstileSecretKey`. Como o projeto ainda não tem conta
+ * na Cloudflare, na prática fica desligado. Para reativar de verdade:
+ * `NUXT_TURNSTILE_ENABLED=true` + `NUXT_TURNSTILE_SECRET_KEY` +
+ * `NUXT_PUBLIC_TURNSTILE_SITE_KEY`.
+ */
+export function turnstileEnabled(): boolean {
+  let configured = ''
+  try {
+    configured = String(useRuntimeConfig().turnstileEnabled ?? '').trim().toLowerCase()
+  }
+  catch {
+    return Boolean(turnstileSecretKey())
+  }
+  if (!configured) return Boolean(turnstileSecretKey())
+  return configured !== 'false' && configured !== '0' && configured !== 'off'
+}
+
+/**
  * Valida o token do Cloudflare Turnstile junto ao siteverify.
  *
- * Sem chave secreta configurada, o cadastro segue sem a verificação (dev e
- * testes). Em produção, porém, recusamos: melhor falhar fechado do que abrir
- * o cadastro para robôs por falta de configuração.
+ * Desligado por flag, o cadastro segue sem a verificação. Ligado e sem chave
+ * secreta, recusamos em produção: melhor falhar fechado do que abrir o
+ * cadastro para robôs por falta de configuração.
  */
 export async function verifyTurnstileToken(event: H3Event, token: unknown, secret: string = turnstileSecretKey()): Promise<void> {
+  if (!turnstileEnabled()) return
+
   if (!secret) {
     const testMode = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST)
     if (process.env.NODE_ENV === 'production' && !testMode) {

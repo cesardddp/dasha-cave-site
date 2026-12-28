@@ -201,6 +201,39 @@ async function createTables(db: Database, sqlite: DatabaseSync) {
 
   await db.run(sql`create index if not exists posts_published_at_idx on posts (published_at desc)`)
   await db.run(sql`create index if not exists posts_status_published_at_idx on posts (status, published_at desc)`)
+
+  // Migração aditiva: apenas cria a tabela nova e seus índices. Nenhum `alter
+  // table posts`, nenhum backfill — posts existentes continuam iguais.
+  await db.run(sql`
+    create table if not exists comments (
+      id integer primary key autoincrement,
+      post_id integer not null references posts (id) on delete cascade,
+      author_id integer not null references users (id) on delete cascade,
+      parent_id integer references comments (id) on delete cascade,
+      content text not null,
+      status text not null default 'pending' check (status in ('pending', 'approved')),
+      created_at text not null,
+      updated_at text not null,
+      edited_at text,
+      deleted_at text
+    )
+  `)
+
+  await db.run(sql`create index if not exists comments_post_status_created_idx on comments (post_id, status, created_at)`)
+  await db.run(sql`create index if not exists comments_parent_idx on comments (parent_id)`)
+
+  await db.run(sql`
+    create table if not exists comment_revisions (
+      id integer primary key autoincrement,
+      comment_id integer not null references comments (id) on delete cascade,
+      author_id integer not null references users (id) on delete cascade,
+      content text not null,
+      status text not null default 'pending' check (status in ('pending', 'approved')),
+      created_at text not null
+    )
+  `)
+
+  await db.run(sql`create index if not exists comment_revisions_comment_idx on comment_revisions (comment_id, created_at)`)
 }
 
 export interface GoogleAccountProfile {

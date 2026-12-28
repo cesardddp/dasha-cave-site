@@ -1,3 +1,4 @@
+import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core'
 import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
 
 export const users = sqliteTable('users', {
@@ -83,9 +84,67 @@ export const posts = sqliteTable(
   ],
 )
 
+// Comentários dos posts. Tabela nova e independente: nenhum `alter table` em
+// `posts`, então posts publicados antes desta feature seguem intactos.
+export const comments = sqliteTable(
+  'comments',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    postId: integer('post_id')
+      .notNull()
+      .references(() => posts.id, { onDelete: 'cascade' }),
+    authorId: integer('author_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    // Respostas têm apenas um nível: o pai nunca pode ser, ele mesmo, resposta.
+    parentId: integer('parent_id').references((): AnySQLiteColumn => comments.id, { onDelete: 'cascade' }),
+    content: text('content').notNull(),
+    status: text('status', { enum: ['pending', 'approved'] }).notNull().default('pending'),
+    createdAt: text('created_at')
+      .notNull()
+      .$defaultFn(() => new Date().toISOString()),
+    updatedAt: text('updated_at')
+      .notNull()
+      .$defaultFn(() => new Date().toISOString()),
+    editedAt: text('edited_at'),
+    deletedAt: text('deleted_at'),
+  },
+  table => [
+    index('comments_post_status_created_idx').on(table.postId, table.status, table.createdAt),
+    index('comments_parent_idx').on(table.parentId),
+  ],
+)
+
+// Histórico de edições. Cada linha guarda o conteúdo ANTERIOR do comentário,
+// no momento em que ele foi editado. Tabela nova: nenhum `alter table` em
+// `comments`, então comentários existentes seguem intactos.
+export const commentRevisions = sqliteTable(
+  'comment_revisions',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    commentId: integer('comment_id')
+      .notNull()
+      .references(() => comments.id, { onDelete: 'cascade' }),
+    authorId: integer('author_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    content: text('content').notNull(),
+    status: text('status', { enum: ['pending', 'approved'] }).notNull().default('pending'),
+    createdAt: text('created_at')
+      .notNull()
+      .$defaultFn(() => new Date().toISOString()),
+  },
+  table => [index('comment_revisions_comment_idx').on(table.commentId, table.createdAt)],
+)
+
 export type User = typeof users.$inferSelect
 export type NewUser = typeof users.$inferInsert
 export type AuthToken = typeof authTokens.$inferSelect
 export type AuthTokenPurpose = AuthToken['purpose']
 export type Post = typeof posts.$inferSelect
 export type NewPost = typeof posts.$inferInsert
+export type Comment = typeof comments.$inferSelect
+export type NewComment = typeof comments.$inferInsert
+export type CommentStatus = Comment['status']
+export type CommentRevision = typeof commentRevisions.$inferSelect
+export type NewCommentRevision = typeof commentRevisions.$inferInsert

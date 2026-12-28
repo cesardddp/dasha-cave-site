@@ -155,6 +155,8 @@ function goBack() {
         </span>
       </footer>
     </article>
+
+    <BlogComments :post-slug="slug" />
   </main>
 
   <main v-else class="post-page post-page--missing">

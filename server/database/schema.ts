@@ -4,6 +4,7 @@ export const users = sqliteTable('users', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   name: text('name').notNull(),
   email: text('email').notNull().unique(),
+  emailNormalized: text('email_normalized'),
   passwordHash: text('password_hash').notNull(),
   avatar: text('avatar'),
   bio: text('bio'),
@@ -12,7 +13,7 @@ export const users = sqliteTable('users', {
   createdAt: text('created_at')
     .notNull()
     .$defaultFn(() => new Date().toISOString()),
-})
+}, table => [index('users_email_normalized_idx').on(table.emailNormalized)])
 
 export const authTokens = sqliteTable(
   'auth_tokens',

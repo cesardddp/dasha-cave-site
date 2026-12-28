@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/sqlite-proxy'
 import * as schema from '../database/schema'
+import { normalizeEmail } from './email-validation'
 import type { ManagedUserRole } from '../../shared/types/user'
 
 /**
@@ -120,6 +121,17 @@ async function createTables(db: Database, sqlite: DatabaseSync) {
     sqlite.exec('alter table users add column session_version integer not null default 0')
   }
 
+  if (!userColumns.some(column => column.name === 'email_normalized')) {
+    sqlite.exec('alter table users add column email_normalized text')
+    // Preenche as contas antigas para que a checagem de duplicidade funcione nelas.
+    const rows = sqlite.prepare('select id, email from users').all() as Array<{ id: number, email: string }>
+    const update = sqlite.prepare('update users set email_normalized = ? where id = ?')
+    for (const row of rows) update.run(normalizeEmail(row.email), row.id)
+  }
+  // Não é `unique`: aliases do Gmail podem colidir com o e-mail literal de outra
+  // conta antiga. A checagem em `findAccountByNormalizedEmail` cobre o cadastro.
+  sqlite.exec('create index if not exists users_email_normalized_idx on users (email_normalized)')
+
   await db.run(sql`
     create table if not exists auth_tokens (
       id integer primary key autoincrement,
@@ -214,6 +226,22 @@ function findAccountByEmail(sqlite: DatabaseSync, email: string): AuthAccount | 
   `).get(email) as AuthAccount | undefined
 }
 
+/**
+ * Procura contas que apontam para a mesma caixa de entrada. No Gmail isso
+ * inclui variações com pontos e sufixo `+tag`; nos outros domínios equivale a
+ * comparar o e-mail em minúsculas.
+ */
+export async function findAccountByNormalizedEmail(email: string): Promise<AuthAccount | undefined> {
+  const sqlite = await useSqlite()
+  const normalized = normalizeEmail(email)
+  return sqlite.prepare(`
+    select id, name, email, avatar from users
+    where email_normalized = ? or email = ?
+    order by id
+    limit 1
+  `).get(normalized, email.trim().toLowerCase()) as AuthAccount | undefined
+}
+
 export function withDatabaseTransaction<T>(sqlite: DatabaseSync, write: () => T): T {
   sqlite.exec('BEGIN IMMEDIATE;')
   try {
@@ -238,11 +266,12 @@ export async function createUserAccount(account: {
 
   const now = new Date().toISOString()
   const result = sqlite.prepare(`
-    insert into users (name, email, password_hash, role, email_verified_at, created_at)
-    values (?, ?, ?, ?, ?, ?)
+    insert into users (name, email, email_normalized, password_hash, role, email_verified_at, created_at)
+    values (?, ?, ?, ?, ?, ?, ?)
   `).run(
     account.name,
     account.email,
+    normalizeEmail(account.email),
     account.passwordHash,
     account.role ?? 'commenter',
     account.emailVerified ? now : null,
@@ -382,11 +411,12 @@ export async function getOrCreateGoogleAccount(profile: GoogleAccountProfile): P
       // Nova conta: criar usuário com hash de senha aleatório
       const now = new Date().toISOString()
       const inserted = sqlite.prepare(`
-        insert into users (name, email, password_hash, avatar, email_verified_at, created_at)
-        values (?, ?, ?, ?, ?, ?)
+        insert into users (name, email, email_normalized, password_hash, avatar, email_verified_at, created_at)
+        values (?, ?, ?, ?, ?, ?, ?)
       `).run(
         profile.name,
         profile.email,
+        normalizeEmail(profile.email),
         generatedPasswordHash,
         profile.avatar,
         now,

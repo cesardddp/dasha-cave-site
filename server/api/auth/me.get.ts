@@ -1,12 +1,10 @@
 import { readUserRole } from '../../utils/user-roles'
+import { getValidUserSession } from '../../utils/user-session'
 
 export default defineEventHandler(async (event) => {
-  const session = await getUserSession(event)
-  if (!session.user) return null
+  const session = await getValidUserSession(event)
+  if (!session?.user) return null
 
   const role = await readUserRole(event, session.user.id)
-  const user = { ...session.user, role }
-  await setUserSession(event, { ...session, user })
-
-  return user
+  return { ...session.user, role }
 })

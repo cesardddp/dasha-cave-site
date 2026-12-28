@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm'
 import type { H3Event } from 'h3'
 import { users } from '../database/schema'
+import { requireValidUserSession } from './user-session'
 
 export type UserRole = 'admin' | 'commenter'
 
@@ -29,7 +30,7 @@ export async function readUserRole(event: H3Event, id: number): Promise<UserRole
 }
 
 export async function requireAdminSession(event: H3Event) {
-  const { user } = await requireUserSession(event)
+  const { user } = await requireValidUserSession(event)
   const role = await readUserRole(event, user.id)
 
   if (role !== 'admin') {

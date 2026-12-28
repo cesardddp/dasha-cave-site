@@ -306,8 +306,33 @@ export async function deleteManagedUser(
 export async function updateManagedUserPassword(id: number, passwordHash: string): Promise<boolean> {
   const sqlite = await useSqlite()
 
-  const result = sqlite.prepare('update users set password_hash = ? where id = ?').run(passwordHash, id)
+  const result = sqlite.prepare(`
+    update users
+    set password_hash = ?, session_version = session_version + 1
+    where id = ?
+  `).run(passwordHash, id)
   return result.changes > 0
+}
+
+export async function incrementUserSessionVersion(id: number): Promise<number | null> {
+  const sqlite = await useSqlite()
+  const row = sqlite.prepare(`
+    update users
+    set session_version = session_version + 1
+    where id = ?
+    returning session_version as sessionVersion
+  `).get(id) as { sessionVersion: number } | undefined
+
+  return row?.sessionVersion ?? null
+}
+
+export async function getUserSessionVersion(id: number): Promise<number | null> {
+  const sqlite = await useSqlite()
+  const row = sqlite.prepare(`
+    select session_version as sessionVersion from users where id = ?
+  `).get(id) as { sessionVersion: number } | undefined
+
+  return row?.sessionVersion ?? null
 }
 
 export interface AccountCredentials {
